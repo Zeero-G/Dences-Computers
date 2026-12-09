@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS dependencies
+FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS dependencies
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY backend/package.json backend/package-lock.json ./backend/
@@ -19,7 +19,7 @@ WORKDIR /app/frontend
 EXPOSE 3000
 CMD ["npm", "run", "dev"]
 
-FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS migrator
+FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS migrator
 WORKDIR /app/backend
 COPY --from=dependencies /app/backend/node_modules ./node_modules
 COPY backend/package.json ./package.json
@@ -28,7 +28,7 @@ COPY backend/prisma/migrations ./prisma/migrations
 USER node
 CMD ["node_modules/.bin/tsx", "scripts/migrate.ts"]
 
-FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS runtime
+FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS runtime
 WORKDIR /app
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 NEXT_TELEMETRY_DISABLED=1
 COPY --from=builder --chown=node:node /app/frontend/.next/standalone ./
