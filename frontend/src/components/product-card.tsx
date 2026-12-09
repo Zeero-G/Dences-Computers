@@ -64,6 +64,12 @@ export function ProductCard({
         <Link href={`/product/${product.id}`}>
           <h3>{product.name}</h3>
         </Link>
+        {product.variants && (
+          <p className="product-summary">
+            {product.variants.length} colour / storage option
+            {product.variants.length === 1 ? "" : "s"}
+          </p>
+        )}
         <p className="product-summary">
           {product.specs
             .slice(0, 2)
@@ -71,15 +77,24 @@ export function ProductCard({
             .join(" · ")}
         </p>
         <div className="price-row">
-          <strong>{money(product.price)}</strong>
-          <button
-            className="add-button"
-            disabled={product.available < 1}
-            onClick={() => add(product.id)}
-            aria-label={`Add ${product.name} to cart`}
-          >
-            <Plus size={20} />
-          </button>
+          <strong>
+            {product.variants && product.variants.length > 1 ? "From " : ""}
+            {money(product.price)}
+          </strong>
+          {product.variants ? (
+            <Link className="variant-link" href={`/product/${product.id}`}>
+              Choose options
+            </Link>
+          ) : (
+            <button
+              className="add-button"
+              disabled={product.available < 1}
+              onClick={() => add(product.id)}
+              aria-label={`Add ${product.name} to cart`}
+            >
+              <Plus size={20} />
+            </button>
+          )}
         </div>
       </div>
     </motion.article>

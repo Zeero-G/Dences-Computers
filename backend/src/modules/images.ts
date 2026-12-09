@@ -20,6 +20,11 @@ export async function saveImage(
   return atomic(async (tx) => {
     const p = await tx.product.findUniqueOrThrow({ where: { id } });
     shopAccess(actor, p.shopId);
+    if (p.deletedAt)
+      throw new BusinessError(
+        "Restore this deleted item before editing its photo",
+        409,
+      );
     await tx.productImage.upsert({
       where: { id },
       create: { id, data: new Uint8Array(bytes), mime },

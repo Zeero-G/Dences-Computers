@@ -142,6 +142,46 @@ async function handle(
     }
     const user = await actor(request);
     if (method === "GET") {
+      if (path[0] === "bill-pdf" && path[1])
+        return new Response(
+          Buffer.from(await business.billPdf(user, path[1])),
+          {
+            headers: {
+              ...headers,
+              "Content-Type": "application/pdf",
+              "Content-Disposition": 'attachment; filename="dences-bill.pdf"',
+            },
+          },
+        );
+      if (route === "label-batch" || route === "label-pdf") {
+        const batch = await business.labelBatch(user, {
+          shopId: shop,
+          barcode: url.searchParams.get("barcode") ?? undefined,
+          lotId: url.searchParams.get("lot") ?? undefined,
+          offset: Number(url.searchParams.get("offset") ?? 0),
+          includePrinted: url.searchParams.get("reprint") === "true",
+        });
+        if (route === "label-batch") return reply(batch);
+        const bytes = await business.labelsPdf(batch.labels);
+        return new Response(Buffer.from(bytes), {
+          headers: {
+            ...headers,
+            "Content-Type": "application/pdf",
+            "Content-Disposition":
+              'attachment; filename="dences-qr-stickers-a4.pdf"',
+          },
+        });
+      }
+      if (path[0] === "qrs" && path[1]) {
+        await business.label(user, path[1]);
+        return new Response(business.qrSvg(path[1]), {
+          headers: {
+            ...headers,
+            "Content-Type": "image/svg+xml",
+            "Content-Security-Policy": "default-src 'none'",
+          },
+        });
+      }
       if (path[0] === "labels" && path[1])
         return reply(await business.label(user, path[1]));
       if (path[0] === "barcodes" && path[1]) {
@@ -158,7 +198,13 @@ async function handle(
       if (route === "session") return reply(user);
       if (route === "shops") return reply(await business.shops(user));
       if (route === "inventory")
-        return reply(await business.inventory(user, shop));
+        return reply(
+          await business.inventory(
+            user,
+            shop,
+            url.searchParams.get("deleted") === "true",
+          ),
+        );
       if (route === "sales") return reply(await business.sales(user, shop));
       if (path[0] === "sales" && path[1])
         return reply(await business.getSale(user, path[1]));
@@ -220,8 +266,23 @@ async function handle(
         ),
       );
     }
-    const input = JSON.parse((await limitedBody(request)).toString());
+    if (method === "DELETE" && path[0] === "products" && path.length === 2)
+      return reply(await business.setProductDeleted(user, path[1], true));
+    if (
+      method === "PATCH" &&
+      path[0] === "products" &&
+      path.length === 3 &&
+      path[2] === "restore"
+    )
+      return reply(await business.setProductDeleted(user, path[1], false));
+    const input = JSON.parse(
+      (
+        await limitedBody(request, route === "stock" ? 512 * 1024 : 65536)
+      ).toString(),
+    );
     if (method === "POST") {
+      if (route === "labels-printed")
+        return reply(await business.markLabelsPrinted(user, input));
       if (route === "products")
         return reply(await business.saveProduct(user, input), 201);
       if (route === "stock")
@@ -240,6 +301,8 @@ async function handle(
         return reply(await business.createStaff(user, input), 201);
     }
     if (method === "PATCH") {
+      if (path[0] === "devices" && path[1])
+        return reply(await business.updateDevice(user, path[1], input));
       if (path[0] === "products" && path[1])
         return reply(await business.saveProduct(user, input, path[1]));
       if (route === "shops") return reply(await business.saveShop(user, input));
@@ -299,7 +362,7 @@ async function handle(
       return reply(
         {
           error:
-            "This barcode, serial, reference or salary period already exists",
+            "This barcode, serial, colour/storage combination, reference or salary period already exists",
         },
         409,
       );
@@ -319,3 +382,5 @@ async function handle(
 export const GET = handle;
 export const POST = handle;
 export const PATCH = handle;
+
+export const DELETE = handle;

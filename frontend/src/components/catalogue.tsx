@@ -1,4 +1,5 @@
 "use client";
+import { groupProducts } from "@/lib/products";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Search, SlidersHorizontal, X, ArrowRight, Heart } from "lucide-react";
@@ -45,17 +46,18 @@ export function Catalogue({ savedOnly = false }: { savedOnly?: boolean }) {
         (condition === "All" || condition === p.condition) &&
         (brand === "All brands" || brand === p.brand) &&
         p.price <= maxPrice &&
-        `${p.name} ${p.brand} ${p.category} ${p.specs.flat().join(" ")}`
+        `${p.name} ${p.groupName} ${p.color} ${p.storage} ${p.brand} ${p.category} ${p.specs.flat().join(" ")}`
           .toLowerCase()
           .includes(query.toLowerCase().trim()),
     );
+    const grouped = savedOnly ? data : groupProducts(data);
     return sort === "low"
-      ? data.sort((a, b) => a.price - b.price)
+      ? grouped.sort((a, b) => a.price - b.price)
       : sort === "high"
-        ? data.sort((a, b) => b.price - a.price)
+        ? grouped.sort((a, b) => b.price - a.price)
         : sort === "name"
-          ? data.sort((a, b) => a.name.localeCompare(b.name))
-          : data;
+          ? grouped.sort((a, b) => a.name.localeCompare(b.name))
+          : grouped;
   }, [
     products,
     savedOnly,
@@ -163,8 +165,9 @@ export function Catalogue({ savedOnly = false }: { savedOnly?: boolean }) {
                 <span>{c}</span>
                 <small>
                   {c === "All products"
-                    ? products.length
-                    : products.filter((p) => p.category === c).length}
+                    ? groupProducts(products).length
+                    : groupProducts(products).filter((p) => p.category === c)
+                        .length}
                 </small>
               </label>
             ))}

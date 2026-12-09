@@ -20,11 +20,11 @@ One business with two separate shop inventories and one catalogue. Receive produ
 
 ## Capabilities and Constraints
 
-Owner/admin create/edit catalogue items, receive costed quantity or serialized stock, generate barcode labels and view costs/profit. Workers see selling prices and can adjust sale prices, bill and record verified payments, but cannot edit inventory or see acquisition costs. APIs enforce roles and shop scope.
+Owner/admin create/edit catalogue items, receive costed quantity or serialized stock, generate QR device stickers and view costs/profit. Workers see selling prices and can set an agreed price per bill without changing the catalogue price, bill and record verified payments, but cannot edit inventory or see acquisition costs. Model groups combine colour/storage variants into one customer listing; each variant retains separate stock, price and barcode. Owner inventory expands by model → storage → colour → individual device, with available counts. Each serialized device stores its actual OS version, optional battery health and IMEIs; phones require IMEI without a separate serial. Warranty is selected and snapshotted only at sale, with configurable new-phone/accessory suggestions. Search includes device identifiers. APIs enforce roles and shop scope. Phone listings show price, storage, colour and product warranty; device OS/battery/identifiers remain staff-only.
 
 Customer requests submit to the backend with server-selected prices; optional receipt evidence is private and subject to review. No gateway. Full payment is required before releasing goods. Unpaid invoices do not reserve or deduct stock. Sample catalogue records are removed; only published database products appear.
 
-Salary records track monthly rates/payments, not statutory payroll. Outbox events are durable, but cloud synchronization between separate installations is not implemented. A local host/DB can operate through its LAN without internet; a cloud-only installation cannot do that during an outage.
+Employee payroll profiles are linked to worker accounts; no separate employee identity is created. Salary records track monthly rates/payments, not statutory payroll. Outbox events are durable, but cloud synchronization between separate installations is not implemented. A local host/DB can operate through its LAN without internet; a cloud-only installation cannot do that during an outage.
 
 ## Brand Commitments
 

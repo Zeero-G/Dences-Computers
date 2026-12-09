@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
+import { groupProducts } from "@/lib/products";
 import { useStore } from "@/components/store-provider";
 import { ProductCard } from "@/components/product-card";
 
@@ -19,7 +20,7 @@ export default function HomePage() {
   const { products, loading, error, reload } = useStore();
   const [category, setCategory] = useState("All products");
   const reduce = useReducedMotion();
-  const selection = products
+  const selection = groupProducts(products)
     .filter(
       (p) =>
         category === "All products" ||

@@ -8,13 +8,14 @@ The user authorized backend implementation and changed catalogue permissions: wo
 - Better Auth email/password sessions, no public registration, role/shop checks, account disabling/revocation, password change and one-time admin bootstrap.
 - Two empty shops, with the supplied address: 201 / A Bandaranayake Mawatha, Ratnapura, Rathnapura 70000. Phone was not supplied; settings expose it for entry. No fictional number is used.
 - Real published catalogue with empty/error/loading states. All old sample product records and demo submission copy removed. Storefront hero photos remain category illustrations, not product listings.
-- Product/category/condition/specification/warranty/price editing; PNG/JPEG/WebP photo upload; archive-by-unpublishing. No deletion of transaction history.
+- Product/category/condition/specification/warranty/price editing; PNG/JPEG/WebP photo upload; recoverable item deletion and owner/admin restoration. Deleted items are excluded from active inventory, website requests and billing; stock and transaction history are retained. Restoring leaves the item unpublished.
 - Shop-specific quantity stock and serial/IMEI stock; supplier/bill references, costed receiving, low-stock indicators, movement/audit records.
-- Code 128 product/device labels, 50 × 30 mm print layout, repeated label copies and keyboard-scanner entry in billing.
+- Unique QR device stickers, 62 × 42 mm phone and 45 × 24 mm accessory formats, A4 3 × 5 layout, protected batch/PDF export (up to 500 per batch), per-product and last-receiving filters. Existing Code 128 API remains for compatibility. Keyboard scanner entry accepts the exact same stock ID; use a 2D QR reader.
+- Searchable manufacturer phone presets, model-specific colour selection with manual fallback, model/storage/colour inventory trees and per-device OS/battery entry/editing. Physical identifiers stay immutable; sold-device details cannot be edited. Phone customer listings omit staff device details and free-form technical specs.
 - Selling-price adjustments by workers, cash/card/transfer references, paid and unpaid bills, immutable receipt snapshots, print/PDF with logo/address/phone, quantities, signatures and payment status.
 - Transactional FIFO quantity costing and exact serialized unit costing; duplicate-operation validation and oversell protection.
 - Customer order/quotation/contact submissions with server-selected prices and private optional receipt evidence. Review queue, linked paid-bill requirement, preparation/dispatch/completion statuses.
-- Employees, configured monthly salaries, one payment per employee/month, payment history, expenses and daily/weekly/monthly/yearly/all-time recorded-profit summaries.
+- Worker-linked employee profiles, configured monthly salaries, one payment per employee/month, payment history, expenses and daily/weekly/monthly/yearly/all-time recorded-profit summaries.
 - Durable audit and outbox records. Admin activity view; owners can manage workers; admin can create owner/admin accounts.
 - Both dependency roots, database integration/HTTP tests, updated Docker configurations and fail-closed CI gates.
 
@@ -29,3 +30,5 @@ Private attachments and product photos are currently in PostgreSQL. Evidence has
 The application can run on a shop PC and continue LAN billing without internet while PostgreSQL and the host remain available. It is not a browser-only offline app. Outbox events are persisted but not delivered to another installation. Cloud/shop replication, acknowledgement, authority failover, conflict recovery and time-limited offline authorization still need the planned pilot. Do not run independent writable copies against the same stock.
 
 Real label scanner and receipt-printer checks, responsive screenshots at the requested device widths, malware handling, restore/recovery, hosting and HTTPS are rollout tasks. Browser sign-in/inventory rendered successfully at the available viewport; viewport resizing failed in the tool. No physical printing or production deployment is claimed.
+
+Current billing refinement: warranty is required on sale lines and not entered in inventory; cash/card omit trace references, transfers require them on payment. Clean bill PDFs include logo, terms and bottom signatures without browser chrome. Phone stickers omit serial/warranty/visible ID; accessory stickers contain only name/shop/QR. Explicit audited print marks skip completed labels; intentional reprints remain possible. Earlier payroll profiles can be explicitly linked to worker accounts without dropping their payments. See [current usage](device-stickers.md).

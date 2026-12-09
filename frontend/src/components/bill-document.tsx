@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Printer, ArrowLeft } from "lucide-react";
+import { DEFAULT_MOBILE_TERMS } from "../../../backend/src/lib/billing-copy";
 import { staffApi, cash } from "@/lib/staff-api";
 type Bill = {
   id: string;
@@ -11,6 +12,7 @@ type Bill = {
   customer: string;
   phone: string;
   createdAt: string;
+  termsSnapshot?: string;
   paidAt: string | null;
   paymentMethod: string | null;
   paymentReference: string;
@@ -21,6 +23,7 @@ type Bill = {
     barcode: string;
     quantity: number;
     unitPrice: number;
+    catalogPrice: number;
     condition: string;
     warranty: string;
     identifiers: {
@@ -33,6 +36,7 @@ type Bill = {
 export function BillDocument({ id }: { id: string }) {
   const [bill, setBill] = useState<Bill | null>(null);
   const [error, setError] = useState("");
+  const [method, setMethod] = useState("CASH");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     staffApi(`sales/${id}`)
@@ -48,7 +52,7 @@ export function BillDocument({ id }: { id: string }) {
       setBill(
         await staffApi(`sales/${id}/pay`, "POST", {
           method: f.get("method"),
-          reference: f.get("reference"),
+          reference: f.get("reference") ?? "",
         }),
       );
     } catch (e) {
@@ -66,6 +70,11 @@ export function BillDocument({ id }: { id: string }) {
           <ArrowLeft size={17} />
           Back to workspace
         </Link>
+        {bill && (
+          <a className="button secondary" href={`/api/business/bill-pdf/${id}`}>
+            Download clean PDF
+          </a>
+        )}
         <button
           className="button primary"
           onClick={() => window.print()}
@@ -74,6 +83,10 @@ export function BillDocument({ id }: { id: string }) {
           <Printer size={17} />
           Print / save PDF
         </button>
+        <p>
+          For browser printing, turn off Headers and footers in the print
+          dialog. The downloaded PDF has no browser URL or date headers.
+        </p>
       </div>
       {error && (
         <p className="staff-error" role="alert">
@@ -91,9 +104,13 @@ export function BillDocument({ id }: { id: string }) {
                 height={70}
                 alt="Dences logo"
               />
-              <h1>{bill.shopSnapshot.name}</h1>
-              <p>{bill.shopSnapshot.address}</p>
-              {bill.shopSnapshot.phone && <p>Tel: {bill.shopSnapshot.phone}</p>}
+              <div>
+                <h1>{bill.shopSnapshot.name}</h1>
+                <p>{bill.shopSnapshot.address}</p>
+                {bill.shopSnapshot.phone && (
+                  <p>Tel: {bill.shopSnapshot.phone}</p>
+                )}
+              </div>
             </header>
             <div className="bill-heading">
               <div>
@@ -139,13 +156,10 @@ export function BillDocument({ id }: { id: string }) {
                   <tr key={l.id}>
                     <td>
                       <strong>{l.name}</strong>
-                      <small>
-                        {l.condition} · {l.barcode}
-                      </small>
+
                       {l.identifiers.map((u, i) => (
                         <small key={i}>
-                          Serial: {u.serial}
-                          {u.imei ? ` · IMEI: ${u.imei}` : ""}
+                          {u.imei ? `IMEI: ${u.imei}` : `Serial: ${u.serial}`}
                           {u.imei2 ? ` / ${u.imei2}` : ""}
                         </small>
                       ))}
@@ -165,17 +179,20 @@ export function BillDocument({ id }: { id: string }) {
             <p>
               Payment:{" "}
               {bill.status === "PAID"
-                ? `${bill.paymentMethod}${bill.paymentReference ? ` · Reference ${bill.paymentReference}` : ""}`
+                ? `${bill.paymentMethod}${bill.paymentMethod === "TRANSFER" && bill.paymentReference ? ` · Reference ${bill.paymentReference}` : ""}`
                 : "Not received. Goods must not be released."}
             </p>
-            {bill.paidAt && (
-              <p>
-                Paid:{" "}
-                {new Date(bill.paidAt).toLocaleString("en-LK", {
-                  timeZone: "Asia/Colombo",
-                })}
-              </p>
-            )}
+            <section className="bill-terms">
+              <h3>Terms and conditions</h3>
+              <ul>
+                {(bill.termsSnapshot || DEFAULT_MOBILE_TERMS)
+                  .split("\n")
+                  .filter(Boolean)
+                  .map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+              </ul>
+            </section>
             <div className="bill-signatures">
               <span>Authorized signature</span>
               <span>Customer signature</span>
@@ -191,16 +208,22 @@ export function BillDocument({ id }: { id: string }) {
               </p>
               <label>
                 Method
-                <select name="method">
+                <select
+                  name="method"
+                  value={method}
+                  onChange={(e) => setMethod(e.target.value)}
+                >
                   <option value="CASH">Cash</option>
                   <option value="TRANSFER">Bank transfer</option>
                   <option value="CARD">Card</option>
                 </select>
               </label>
-              <label>
-                Trace / transaction number
-                <input name="reference" maxLength={100} />
-              </label>
+              {method === "TRANSFER" && (
+                <label>
+                  Bank transfer reference
+                  <input name="reference" required maxLength={100} />
+                </label>
+              )}
               <button className="button primary" disabled={busy}>
                 Confirm {cash(bill.total)} received
               </button>

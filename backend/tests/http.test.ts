@@ -224,6 +224,214 @@ test("real HTTP auth, authorization, catalogue, images, billing and receipt boun
   );
   assert.equal(barcode.status, 200);
   assert.match(await barcode.text(), /<svg/);
+  const phoneResponse = await call(
+    "products",
+    "POST",
+    {
+      shopId,
+      name: `Phone-${suffix}`,
+      groupName: `Phone-${suffix}`,
+      brand: "Apple",
+      category: "Phones",
+      condition: "Used",
+      serialized: true,
+      sellingPrice: 100000,
+      lowStock: 1,
+      published: true,
+      summary: "",
+      color: "Blue",
+      storage: "128 GB",
+      warranty: "3 months",
+      specs: [],
+    },
+    adminCookie,
+  );
+  assert.equal(phoneResponse.status, 201);
+  const phoneProduct = await phoneResponse.json();
+  const received = await call(
+    "stock",
+    "POST",
+    {
+      productId: phoneProduct.id,
+      quantity: 1,
+      unitCost: 50000,
+      supplier: "",
+      reference: "",
+      operationId: randomUUID(),
+      units: [
+        {
+          imei: String(
+            (BigInt("0x" + randomBytes(6).toString("hex")) % 900000000000000n) +
+              100000000000000n,
+          ),
+          osVersion: "iOS 26.5",
+          batteryHealth: 88,
+          warranty: "1 month",
+        },
+      ],
+    },
+    adminCookie,
+  );
+  assert.equal(received.status, 201);
+  const receivedLot = await received.json();
+  const device = receivedLot.units[0];
+  assert.equal(
+    (
+      await call(
+        `label-batch?shop=${shopId}&lot=${receivedLot.id}`,
+        "GET",
+        undefined,
+        workerCookie,
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await call(`qrs/${device.barcode}`, "GET", undefined, workerCookie))
+      .status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(
+        `devices/${device.id}`,
+        "PATCH",
+        { batteryHealth: 90 },
+        workerCookie,
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(
+        `devices/${device.id}`,
+        "PATCH",
+        { osVersion: "iOS 27", batteryHealth: 90, warranty: "3 months" },
+        adminCookie,
+      )
+    ).status,
+    200,
+  );
+  const stickerBatch = await (
+    await call(
+      `label-batch?shop=${shopId}&lot=${receivedLot.id}`,
+      "GET",
+      undefined,
+      adminCookie,
+    )
+  ).json();
+  assert.equal(stickerBatch.labels[0].batteryHealth, 90);
+  assert.equal(stickerBatch.labels[0].barcode, device.barcode);
+  const qr = await call(`qrs/${device.barcode}`, "GET", undefined, adminCookie);
+  assert.equal(qr.status, 200);
+  assert.match(await qr.text(), /<svg/);
+  const stickers = await call(
+    `label-pdf?shop=${shopId}&lot=${receivedLot.id}`,
+    "GET",
+    undefined,
+    adminCookie,
+  );
+  assert.equal(stickers.status, 200);
+  assert.equal(stickers.headers.get("content-type"), "application/pdf");
+  assert.equal(
+    Buffer.from(await stickers.arrayBuffer())
+      .subarray(0, 5)
+      .toString(),
+    "%PDF-",
+  );
+  const publicPhone = (await (await call("catalogue")).json()).find(
+    (item: { id: string }) => item.id === phoneProduct.id,
+  );
+  assert.equal("units" in publicPhone, false);
+  assert.equal("batteryHealth" in publicPhone, false);
+  assert.equal("osVersion" in publicPhone, false);
+  assert.equal(
+    (
+      await call(
+        `products/${phoneProduct.id}`,
+        "DELETE",
+        undefined,
+        workerCookie,
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(
+        `products/${phoneProduct.id}`,
+        "DELETE",
+        undefined,
+        adminCookie,
+        "http://untrusted.example",
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(
+        `products/${phoneProduct.id}`,
+        "DELETE",
+        undefined,
+        adminCookie,
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await (await call("catalogue")).json()).some(
+      (p: { id: string }) => p.id === phoneProduct.id,
+    ),
+    false,
+  );
+  assert.equal(
+    (
+      await call(
+        `inventory?shop=${shopId}&deleted=true`,
+        "GET",
+        undefined,
+        workerCookie,
+      )
+    ).status,
+    403,
+  );
+  const deletedItems = await (
+    await call(
+      `inventory?shop=${shopId}&deleted=true`,
+      "GET",
+      undefined,
+      adminCookie,
+    )
+  ).json();
+  assert.equal(
+    deletedItems.find((p: { id: string }) => p.id === phoneProduct.id)
+      .available,
+    1,
+  );
+  assert.equal(
+    (
+      await call(
+        `products/${phoneProduct.id}/restore`,
+        "PATCH",
+        undefined,
+        workerCookie,
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(
+        `products/${phoneProduct.id}/restore`,
+        "PATCH",
+        undefined,
+        adminCookie,
+      )
+    ).status,
+    200,
+  );
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/0JYAAAAASUVORK5CYII=",
     "base64",
@@ -246,7 +454,7 @@ test("real HTTP auth, authorization, catalogue, images, billing and receipt boun
       operationId: randomUUID(),
       paid: true,
       method: "CASH",
-      lines: [{ barcode: p.barcode, quantity: 1 }],
+      lines: [{ barcode: p.barcode, quantity: 1, warranty: "6 months" }],
     },
     workerCookie,
   );
@@ -254,6 +462,20 @@ test("real HTTP auth, authorization, catalogue, images, billing and receipt boun
   const bill = await sale.json();
   assert.equal("cost" in bill, false);
   assert.equal(bill.status, "PAID");
+  assert.equal(bill.lines[0].warranty, "6 months");
+  const billPdf = await call(
+    `bill-pdf/${bill.id}`,
+    "GET",
+    undefined,
+    workerCookie,
+  );
+  assert.equal(billPdf.status, 200, await billPdf.clone().text());
+  assert.equal(billPdf.headers.get("content-type"), "application/pdf");
+  const billBytes = Buffer.from(await billPdf.arrayBuffer());
+  if (process.env.BILL_PREVIEW_PATH)
+    await (
+      await import("node:fs/promises")
+    ).writeFile(process.env.BILL_PREVIEW_PATH, billBytes);
   const page = await fetch(base + `/staff/bills/${bill.id}`);
   assert.equal(page.status, 200);
   assert.equal(page.headers.get("x-frame-options"), "DENY");

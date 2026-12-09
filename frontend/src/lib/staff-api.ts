@@ -29,7 +29,15 @@ export type StaffUser = {
   shopId: string | null;
   disabled?: boolean;
 };
-export type Shop = { id: string; name: string; address: string; phone: string };
+export type Shop = {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  newPhoneWarranty?: string;
+  accessoryWarranty?: string;
+  billTerms?: string;
+};
 export type Item = {
   id: string;
   shopId: string;
@@ -45,6 +53,8 @@ export type Item = {
   image: string;
   summary: string;
   color: string;
+  storage: string;
+  groupName: string;
   warranty: string;
   specs: [string, string][];
   available: number;
@@ -62,5 +72,8 @@ export type Item = {
     serial: string;
     imei: string | null;
     imei2: string | null;
+    osVersion: string;
+    batteryHealth: number | null;
+    warranty: string | null;
   }[];
 };

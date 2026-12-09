@@ -9,5 +9,14 @@ export {
   shopAccess,
 } from "../../../backend/src/lib/policy";
 export type { Actor } from "../../../backend/src/lib/policy";
-export { label, barcodeSvg } from "../../../backend/src/modules/labels";
+export {
+  label,
+  labelBatch,
+  labelsPdf,
+  markLabelsPrinted,
+  qrSvg,
+  barcodeSvg,
+} from "../../../backend/src/modules/labels";
 export { saveImage, publicImage } from "../../../backend/src/modules/images";
+
+export { billPdf } from "../../../backend/src/modules/bill-pdf";

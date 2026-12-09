@@ -5,8 +5,11 @@ import { database } from "../src/lib/db.ts";
 import {
   reportStart,
   createSale,
+  atomic,
   saveProduct,
+  setProductDeleted,
   receiveStock,
+  updateDevice,
   inventory,
   catalogue,
   paySale,
@@ -24,7 +27,14 @@ import {
   requestEvidence,
   validateEvidence,
 } from "../src/modules/requests.ts";
-import { barcodeSvg } from "../src/modules/labels.ts";
+import {
+  barcodeSvg,
+  qrSvg,
+  label,
+  labelBatch,
+  labelsPdf,
+  markLabelsPrinted,
+} from "../src/modules/labels.ts";
 import { minorUnits, type Actor } from "../src/lib/policy.ts";
 if (
   !process.env.DATABASE_URL ||
@@ -67,7 +77,7 @@ const saleData = (barcode: string, quantity = 1, paid = true) => ({
   operationId: randomUUID(),
   paid,
   method: "CASH",
-  lines: [{ barcode, quantity }],
+  lines: [{ barcode, quantity, warranty: "3 months" }],
 });
 const receive = (
   productId: string,
@@ -254,8 +264,8 @@ test("multi-line insufficient stock rolls back all allocations and sale writes",
   const input = {
     ...saleData(a.barcode),
     lines: [
-      { barcode: a.barcode, quantity: 1 },
-      { barcode: b.barcode, quantity: 1 },
+      { barcode: a.barcode, quantity: 1, warranty: "3 months" },
+      { barcode: b.barcode, quantity: 1, warranty: "3 months" },
     ],
   };
   await assert.rejects(createSale(worker, input), /insufficient/);
@@ -270,9 +280,16 @@ test("multi-line insufficient stock rolls back all allocations and sale writes",
 });
 test("salary and expense records are privileged, idempotent and included in recorded profit", async () => {
   await setup;
+  const staffEmployee = await createStaff(owner, {
+    name: "Test employee",
+    email: `payroll-${suffix}@example.test`,
+    password: "test-password-123456",
+    role: "worker",
+    shopId,
+  });
   const employee = await addEmployee(owner, {
     shopId,
-    name: "Test employee",
+    userId: staffEmployee.id,
     monthlySalary: 1000000,
   });
   await assert.rejects(paySalary(worker, {}), /Owner or admin/);
@@ -387,4 +404,435 @@ test("report boundaries follow Colombo midnight and Monday weeks", () => {
     "2025-12-31T18:30:00.000Z",
   );
   assert.equal(reportStart("all", now), undefined);
+});
+
+test("worker agreed prices persist per bill without changing catalogue price or leaking cost", async () => {
+  await setup;
+  const p = await saveProduct(admin, productData("Negotiated phone"));
+  await receive(p.id, 3, 10000);
+  const input = {
+    ...saleData(p.barcode, 2),
+    lines: [
+      {
+        barcode: p.barcode,
+        quantity: 2,
+        unitPrice: 200050,
+        warranty: "3 months",
+      },
+    ],
+  };
+  const sale = await createSale(worker, input);
+  assert.equal(sale.total, 400100);
+  assert.equal(sale.lines[0].unitPrice, 200050);
+  assert.equal(sale.lines[0].catalogPrice, 250050);
+  assert.equal("cost" in sale, false);
+  assert.equal(
+    (await db.product.findUniqueOrThrow({ where: { id: p.id } })).sellingPrice,
+    250050,
+  );
+  assert.equal((await getSale(owner, sale.id)).cost, 20000);
+  assert.equal((await createSale(worker, input)).id, sale.id);
+});
+
+test("colour and storage options preserve separate prices, barcodes and stock under one model", async () => {
+  await setup;
+  const groupName = `iPhone 14 ${suffix}`;
+  const blue = await saveProduct(admin, {
+    ...productData("iPhone 14"),
+    groupName,
+    color: "Blue",
+    storage: "128 GB",
+  });
+  const black = await saveProduct(admin, {
+    ...productData("iPhone 14"),
+    groupName,
+    color: "Black",
+    storage: "256 GB",
+    sellingPrice: 300000,
+  });
+  assert.notEqual(blue.barcode, black.barcode);
+  await receive(blue.id, 2, 10000);
+  await receive(black.id, 3, 20000);
+  const publicVariants = (await catalogue()).filter(
+    (p) => p.groupName === groupName,
+  );
+  assert.equal(publicVariants.length, 2);
+  assert.equal(
+    publicVariants.find((p) => p.id === black.id)?.storage,
+    "256 GB",
+  );
+  const sale = await createSale(worker, saleData(blue.barcode));
+  assert.match(sale.lines[0].name, /Blue.*128 GB/);
+  const rows = await inventory(worker, shopId);
+  assert.equal(rows.find((p) => p.id === blue.id)?.available, 1);
+  assert.equal(rows.find((p) => p.id === black.id)?.available, 3);
+  assert.equal("stockValue" in rows.find((p) => p.id === blue.id)!, false);
+  await assert.rejects(
+    saveProduct(admin, {
+      ...productData("Duplicate option"),
+      groupName,
+      color: "blue",
+      storage: "128 gb",
+    }),
+  );
+  await assert.rejects(
+    saveProduct(admin, {
+      ...productData("Wrong brand"),
+      groupName,
+      color: "White",
+      storage: "128 GB",
+      brand: "Other",
+    }),
+    /share brand/,
+  );
+});
+
+test("device metadata, unique QR labels, retry equality and private catalogue boundary", async () => {
+  await setup;
+  const product = await saveProduct(admin, {
+    ...productData(`Device-${suffix}`, true),
+    category: "Phones",
+    groupName: `Phone-${suffix}`,
+    storage: "256 GB",
+    color: "Blue",
+    warranty: "3 months",
+  });
+  const payload = {
+    productId: product.id,
+    quantity: 2,
+    unitCost: 500,
+    supplier: "",
+    reference: "",
+    operationId: randomUUID(),
+    units: [
+      {
+        serial: `QR-A-${suffix}`,
+        imei: String(BigInt(imei1) + 10n),
+        osVersion: "iOS 26.5",
+        batteryHealth: 88,
+        warranty: "6 months",
+      },
+      {
+        serial: `QR-B-${suffix}`,
+        imei: String(BigInt(imei1) + 11n),
+        osVersion: "iOS 27",
+        batteryHealth: null,
+      },
+    ],
+  };
+  const lot = await receiveStock(admin, payload);
+  assert.equal(lot.units.length, 2);
+  assert.notEqual(lot.units[0].barcode, lot.units[1].barcode);
+  const first = lot.units.find((u) => u.serial === `QR-A-${suffix}`)!;
+  const sticker = await label(owner, first.barcode);
+  assert.equal(sticker.osVersion, "iOS 26.5");
+  assert.equal(sticker.batteryHealth, 88);
+  assert.equal(sticker.warranty, "6 months");
+  assert.equal("unitCost" in sticker, false);
+  assert.match(qrSvg(first.barcode), /<svg/);
+  await assert.rejects(label(worker, first.barcode), /Owner or admin/);
+  const batch = await labelBatch(owner, { shopId, lotId: lot.id });
+  assert.equal(batch.total, 2);
+  assert.equal(
+    (await labelBatch(owner, { barcode: product.barcode })).total,
+    2,
+  );
+  const pdf = await labelsPdf(batch.labels);
+  assert.equal(Buffer.from(pdf).subarray(0, 5).toString(), "%PDF-");
+  const publicPhone = (await catalogue()).find((p) => p.id === product.id)!;
+  assert.deepEqual(publicPhone.specs, []);
+  for (const privateField of [
+    "units",
+    "imei",
+    "serial",
+    "osVersion",
+    "batteryHealth",
+    "unitCost",
+  ])
+    assert.equal(privateField in publicPhone, false);
+  await assert.rejects(
+    receiveStock(admin, {
+      ...payload,
+      units: [{ ...payload.units[0], batteryHealth: 87 }, payload.units[1]],
+    }),
+    /different details/,
+  );
+  await assert.rejects(
+    receiveStock(admin, {
+      ...payload,
+      operationId: randomUUID(),
+      units: [{ serial: `INVALID-${suffix}`, batteryHealth: 101 }],
+    }),
+  );
+  await assert.rejects(
+    updateDevice(worker, first.id, { osVersion: "iOS 27", batteryHealth: 90 }),
+    /Owner or admin/,
+  );
+  await updateDevice(owner, first.id, {
+    osVersion: "iOS 27.1",
+    batteryHealth: 86,
+    warranty: "1 month",
+  });
+  assert.equal(
+    (await receiveStock(admin, payload)).id,
+    lot.id,
+    "unchanged receive retry survives later device edits",
+  );
+  const sale = await createSale(worker, saleData(first.barcode));
+  assert.equal(
+    sale.lines[0].warranty,
+    "3 months",
+    "sale warranty wins over old inventory metadata",
+  );
+  assert.equal((await labelBatch(owner, { shopId, lotId: lot.id })).total, 1);
+  await assert.rejects(
+    updateDevice(owner, first.id, { batteryHealth: 90 }),
+    /Sold device/,
+  );
+  assert.equal(
+    (await inventory(owner, shopId)).find((p) => p.id === product.id)
+      ?.available,
+    1,
+  );
+});
+
+test("inventory deletion is privileged, recoverable and preserves stock and bill history", async () => {
+  await setup;
+  const p = await saveProduct(owner, productData(`Delete-${suffix}`));
+  await receive(p.id, 3);
+  const paid = await createSale(worker, saleData(p.barcode));
+  const unpaid = await createSale(worker, saleData(p.barcode, 1, false));
+  await assert.rejects(setProductDeleted(worker, p.id, true), /Owner or admin/);
+  await setProductDeleted(owner, p.id, true);
+  await setProductDeleted(owner, p.id, true);
+  assert.equal(
+    (await inventory(worker, shopId)).some((i) => i.id === p.id),
+    false,
+  );
+  assert.equal(
+    (await catalogue()).some((i) => i.id === p.id),
+    false,
+  );
+  await assert.rejects(inventory(worker, shopId, true), /Owner or admin/);
+  const removed = (await inventory(owner, shopId, true)).find(
+    (i) => i.id === p.id,
+  )!;
+  assert.equal(removed.available, 2);
+  assert.equal(removed.stockValue, 200000);
+  assert.equal((await getSale(worker, paid.id)).status, "PAID");
+  await assert.rejects(
+    createSale(worker, saleData(p.barcode)),
+    /not in this shop/,
+  );
+  await assert.rejects(
+    paySale(worker, unpaid.id, { method: "CASH" }),
+    /deleted item/,
+  );
+  await assert.rejects(receive(p.id, 1), /Restore/);
+  await assert.rejects(
+    saveProduct(owner, productData(p.name), p.id),
+    /Restore/,
+  );
+  await setProductDeleted(owner, p.id, false);
+  const restored = (await inventory(owner, shopId)).find((i) => i.id === p.id)!;
+  assert.equal(restored.available, 2);
+  assert.equal(restored.published, false);
+  assert.equal(
+    (await catalogue()).some((i) => i.id === p.id),
+    false,
+  );
+  await paySale(worker, unpaid.id, { method: "CASH" });
+  assert.equal(
+    (await inventory(owner, shopId)).find((i) => i.id === p.id)?.available,
+    1,
+  );
+  const logs = await db.auditEvent.findMany({
+    where: {
+      entityId: p.id,
+      action: { in: ["PRODUCT_DELETED", "PRODUCT_RESTORED"] },
+    },
+  });
+  assert.equal(logs.length, 2);
+});
+
+test("employee accounts own payroll, IMEI-only phones and sale-selected warranties", async () => {
+  await setup;
+  const account = await createStaff(owner, {
+    name: "Unified employee",
+    email: `employee-${suffix}@example.test`,
+    password: "test-password-123456",
+    role: "worker",
+    shopId,
+  });
+  const profile = await db.employee.findUniqueOrThrow({
+    where: { userId: account.id },
+  });
+  assert.equal(profile.monthlySalary, 0);
+  const configured = await addEmployee(owner, {
+    shopId,
+    userId: account.id,
+    monthlySalary: 1200000,
+  });
+  assert.equal(configured.id, profile.id);
+  await assert.rejects(
+    addEmployee(owner, { shopId, name: "Separate person", monthlySalary: 100 }),
+  );
+  const legacy = await db.employee.create({
+    data: { name: "Earlier payroll name", shopId, monthlySalary: 500000 },
+  });
+  const legacyPayment = await paySalary(owner, {
+    employeeId: legacy.id,
+    period: "2026-10",
+    amount: 500000,
+    method: "CASH",
+    operationId: randomUUID(),
+  });
+  const accountForLink = await createStaff(owner, {
+    name: "Linked employee",
+    email: `link-${suffix}@example.test`,
+    password: "test-password-123456",
+    role: "worker",
+    shopId,
+  });
+  const linked = await addEmployee(owner, {
+    shopId,
+    userId: accountForLink.id,
+    legacyEmployeeId: legacy.id,
+    monthlySalary: 600000,
+  });
+  assert.equal(linked.id, legacy.id);
+  assert.equal(
+    (
+      await db.salaryPayment.findUniqueOrThrow({
+        where: { id: legacyPayment.id },
+      })
+    ).employeeId,
+    legacy.id,
+  );
+  const p = await saveProduct(owner, {
+    ...productData(`IMEI-only-${suffix}`, true),
+    category: "Phones",
+    warranty: "Old inventory terms",
+  });
+  const received = await receive(p.id, 1, 100, [
+    {
+      imei: String(BigInt(imei2) + 100n),
+      osVersion: "iOS 27",
+      batteryHealth: 90,
+    },
+  ]);
+  assert.equal(received.units[0].serial, received.units[0].imei);
+  await assert.rejects(
+    receive(p.id, 1, 100, [{ serial: `NO-IMEI-${suffix}` }]),
+    /IMEI/,
+  );
+  const sale = await createSale(worker, {
+    ...saleData(received.units[0].barcode),
+    method: "CARD",
+    lines: [
+      {
+        barcode: received.units[0].barcode,
+        quantity: 1,
+        warranty: "12 months manufacturer warranty",
+      },
+    ],
+  });
+  assert.equal(sale.lines[0].warranty, "12 months manufacturer warranty");
+  assert.equal(sale.paymentReference, "");
+  assert.ok(sale.termsSnapshot.includes("consumer rights"));
+  const accessory = await saveProduct(owner, productData(`Cash-${suffix}`));
+  await receive(accessory.id, 3);
+  await assert.rejects(
+    createSale(worker, { ...saleData(accessory.barcode), method: "TRANSFER" }),
+    /bank transfer/,
+  );
+  const cash = await createSale(worker, {
+    ...saleData(accessory.barcode),
+    reference: "unwanted cash trace",
+  });
+  assert.equal(cash.paymentReference, "");
+  await assert.rejects(
+    createSale(worker, {
+      ...saleData(accessory.barcode),
+      lines: [{ barcode: accessory.barcode, quantity: 1 }],
+    }),
+  );
+});
+test("printed stickers are skipped until explicit reprint is requested", async () => {
+  await setup;
+  const p = await saveProduct(owner, productData(`Print-${suffix}`, true));
+  const received = await receive(p.id, 2, 100, [
+    { serial: `PRINT-A-${suffix}` },
+    { serial: `PRINT-B-${suffix}` },
+  ]);
+  const codes = received.units.map((u) => u.barcode);
+  assert.equal(
+    (await labelBatch(owner, { shopId, lotId: received.id })).total,
+    2,
+  );
+  await assert.rejects(
+    markLabelsPrinted(worker, { barcodes: codes }),
+    /Owner or admin/,
+  );
+  assert.equal((await markLabelsPrinted(owner, { barcodes: codes })).marked, 2);
+  assert.equal(
+    (await labelBatch(owner, { shopId, lotId: received.id })).total,
+    0,
+  );
+  assert.equal(
+    (
+      await labelBatch(owner, {
+        shopId,
+        lotId: received.id,
+        includePrinted: true,
+      })
+    ).total,
+    2,
+  );
+  await assert.rejects(
+    markLabelsPrinted(owner, { barcodes: codes }),
+    /already marked/,
+  );
+  await markLabelsPrinted(owner, { barcodes: codes, reprint: true });
+  const accessory = await saveProduct(
+    owner,
+    productData(`Small-label-${suffix}`),
+  );
+  const labels = await labelBatch(owner, { barcode: accessory.barcode });
+  assert.equal(labels.labels[0].compact, true);
+  await markLabelsPrinted(owner, { barcodes: [accessory.barcode] });
+  assert.equal(
+    (await labelBatch(owner, { barcode: accessory.barcode })).labels.length,
+    0,
+  );
+  assert.equal(
+    (
+      await labelBatch(owner, {
+        barcode: accessory.barcode,
+        includePrinted: true,
+      })
+    ).labels.length,
+    1,
+  );
+});
+
+test("atomic retries PostgreSQL adapter serialization failures at commit", async () => {
+  let attempts = 0;
+  const fake = {
+    $transaction: async () => {
+      if (++attempts === 1)
+        throw Object.assign(new Error("conflict"), {
+          cause: { originalCode: "40001" },
+        });
+      return "ok";
+    },
+  };
+  assert.equal(
+    await atomic(
+      async () => "ok",
+      fake as unknown as Parameters<typeof atomic>[1],
+    ),
+    "ok",
+  );
+  assert.equal(attempts, 2);
 });

@@ -33,3 +33,19 @@ Prisma 7.10.1 is intentionally used with the supported Better Auth adapter. Its 
 Prepared workflows are not hosted results or branch rules. Run the actual revision in the intended repository and require both stable aggregate checks. Keep merge/queue policy and bypass controls appropriate to that repository. Protected releases must validate exact revision/artifact/freshness before using deployment credentials; no release is performed here.
 
 Docker build/run/image audits remain unverified locally because this account cannot access the daemon. See [container instructions](../infra/docker/README.md) and the [current verification record](backend-verification.md). Local tests and npm audits do not substitute for image scans, restore/recovery drills, physical printing or production deployment.
+
+## Consolidated dependency PR
+
+`.github/dependabot.yml` now assigns frontend npm, backend npm, GitHub Actions, frontend Dockerfiles and root Docker Compose to the single `all-dependencies` multi-ecosystem group, using `patterns: ["*"]` and the existing weekly cadence. Scheduled version updates can share one PR across these roots, including major-version proposals for manual review. Nothing is automatically merged and no CI/security gate is removed.
+
+Dependabot scheduling is independent of application workflow runs: it proposes changes, then the PR triggers CI. This configuration must reach the default branch before GitHub uses it. It has been parsed/checked locally; no hosted Dependabot run or PR is claimed. Existing open PRs are not automatically consolidated by this local edit. Security-update PRs use GitHub's separate security-update handling/limits, so an absolute one-PR ceiling is not promised. Script-embedded scanner checksums remain manually maintained.
+
+Sources: [GitHub multi-ecosystem configuration](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/configuring-multi-ecosystem-updates), [options and security limits](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference), [supported ecosystems including Compose](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories).
+
+## Device sticker dependency check — 9 December 2026
+
+Added backend-only `pdf-lib` 1.17.1, verified against npm release metadata and [official usage documentation](https://pdf-lib.js.org/), for authenticated A4 sticker generation. Retained bwip-js 4.11.4 for local QR generation; no public QR service receives identifiers. Full frontend/backend npm audits, including development dependencies, reported zero known advisories. A real clean `npm ci` from the backend manifest/lockfile completed in a disposable directory (188 audited packages). Release checks show unrelated newer frontend packages; none were changed for this feature. Existing Prisma/Effect overrides are retained. No workflow, container, hosting, GitHub publication or branch enforcement was changed or newly verified.
+
+## Billing and print tracking — 9 December 2026
+
+No dependency inputs changed. Full frontend/backend npm audits including development dependencies reported zero known advisories. Bill PDFs use the existing pdf-lib package and local logo, with authenticated shop-scoped access; no invoice data goes to an external renderer. Print marking is a same-origin authenticated mutation restricted to owner/admin and audited. Default batches omit printed records and explicit reprints require an opt-in. New tests cover cashier sale warranty snapshots, cash/card versus transfer references, IMEI-only phone entry, employee/payroll linkage and authenticated PDF generation. Serializable transactions now retry adapter-level PostgreSQL 40001/40P01 conflicts as well as Prisma P2034, still bounded to four attempts.

@@ -285,6 +285,9 @@ export function RequestForm({ kind }: { kind: Kind }) {
                   <div key={l.id}>
                     <span>
                       {l.quantity} × {p.name}
+                      {p.groupName
+                        ? ` · ${[p.color, p.storage].filter(Boolean).join(" / ")}`
+                        : ""}
                     </span>
                     <strong>{money(l.quantity * p.price)}</strong>
                   </div>

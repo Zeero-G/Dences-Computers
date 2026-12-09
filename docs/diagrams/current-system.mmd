@@ -7,4 +7,4 @@ flowchart LR
   auth --> modules["TypeScript business modules"]
   modules --> db[("PostgreSQL business data and private evidence")]
   modules --> outbox["Durable events awaiting future synchronization"]
-  web --> printing["Bill PDF or printer and Code 128 labels"]
+  web --> printing["Bill printing and A4 device QR sticker PDFs"]

@@ -50,12 +50,16 @@ export async function submitRequest(
       if (seen.has(l.id)) throw new BusinessError("Duplicate item in request");
       seen.add(l.id);
       const p = await tx.product.findUnique({ where: { id: l.id } });
-      if (!p?.published)
+      if (!p?.published || p.deletedAt)
         throw new BusinessError("A selected product is no longer available");
       lines.push({
         productId: p.id,
         shopId: p.shopId,
-        name: p.name,
+        name: p.groupName
+          ? [p.groupName, p.color, p.storage, p.condition]
+              .filter(Boolean)
+              .join(" · ")
+          : p.name,
         quantity: l.quantity,
         unitPrice: p.sellingPrice,
       });

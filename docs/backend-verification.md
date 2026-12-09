@@ -27,3 +27,31 @@ Cloud/shop synchronization is not implemented. Transactional outbox persistence 
 - The production startup helper runs the standalone artifact with copied assets. Artifact-based HTTP verification replaces the earlier next-start test.
 
 The final standalone artifact also passed all 14 backend/HTTP cases. It is running on port 3000 with a database-backed healthy response and an empty live catalogue. Current LAN address is `172.16.21.115`; this is a development address and may change. A final browser inventory capture showed the live admin workspace and empty-stock state at the available 1280-pixel viewport. Explicit mobile/1440 viewport override capture remains unverified.
+
+## Agreed-price and product-option follow-up
+
+The unfinished scan/quantity modifications were rolled back at the user's request. The existing scan/quantity functions and serialized-device rules were restored; only agreed-price clarity and the requested colour/storage grouping were retained/added. An additive migration adds storage/group metadata and a conditional unique option index; it does not relabel or merge existing inventory.
+
+Type checks, formatting and production build passed. All 16 backend/HTTP, eight frontend and one advisory case passed (25 total). New cases cover negotiated-price persistence without catalogue mutation, isolated option stock/cost, duplicate-option rejection, grouping by shop and selection of available options. Both dependency audits reported zero known vulnerabilities; no dependency versions changed.
+
+A loopback-only preview against the isolated test database showed the option selector. Switching from Black / 256 GB to Blue / 128 GB updated displayed price, stock and quotation ID; the cart retained Blue / 128 GB with its exact variant ID and price after navigation. Test products were not added to the real catalogue. The main local app was restarted with the new artifact.
+
+## Per-device metadata, inventory tree and QR stickers — 9 December 2026
+
+The additive `202612090004_device_details` migration was applied through the checksum runner to the separate test database and local application database. No screenshot rows or sample products were imported into the application database. Type checking, frontend/advisory tests, production build and formatting passed. All 18 backend/HTTP cases passed, including unchanged receiving retries after device edits, metadata validation, sold-device edit rejection, per-device warranty snapshots, worker restrictions, private catalogue boundaries, QR SVG output, authenticated PDF download and two-page A4 pagination for 16 devices.
+
+An isolated browser preview verified model search, iPhone-specific colour selection, two receiving-device sections, model/storage/colour totals, device OS/battery/warranty details and the PDF download control. Desktop and 390-pixel mobile captures were inspected; the temporary viewport was reset. The generated synthetic A4 PDF was rendered; all 15 unique QR codes on its first page decoded to their expected stock IDs. Actual adhesive paper alignment and a physical 2D scanner/printer remain untested. The usage guide records dimensions, batch limits, unknown values and manual entry. Full npm audit results reported zero known advisories in both dependency roots; the new backend lockfile passed a real clean install. No hosted CI or publication is claimed.
+
+## Recoverable inventory deletion — 9 December 2026
+
+Added the additive `202612090005_product_deletion` migration, owner/admin DELETE/restore endpoints, audited deletion state, Deleted items listing and controls in both inventory views. Full production build, frontend/advisory tests, type/format checks and all 19 backend/HTTP tests passed. New cases verify worker and untrusted-origin rejection, active/public exclusion, stock valuation and paid-bill preservation, blocking stock edits/new sales/unpaid-bill payment, idempotent deletion, restore without automatic publication and subsequent payment. Both dependency roots reported zero known npm advisories; no dependencies or CI settings changed.
+
+The local migration runner applied the deletion migration successfully. Browser inspection in the isolated test shop confirmed Delete item controls and the Deleted items panel; no business inventory was deleted during verification.
+
+## Employee, sale-warranty and print refinement — 9 December 2026
+
+Migration `202612090006_billing_and_labels` adds worker/payroll linkage, shop warranty defaults and terms, immutable sale terms snapshots and print timestamps. Legacy business records are retained. All 22 backend/HTTP cases passed, including sale-selected warranties, IMEI-only receiving, cash/card without trace, required transfer references, automatic employee profiles, earlier-profile linking without lost payments, printed-label exclusion, explicit reprint, guarded print marks, clean bill PDF authentication/logo generation and compact accessory pagination. Frontend/advisory tests, type checking, build, formatting and diff checks passed. Both dependency audits reported zero known advisories.
+
+Synthetic phone/accessory/bill PDFs were rendered and checked for field removal, A4 layout and bottom signatures. Extracted sticker text contains no warranty, serial, visible ID or System fields; the bill PDF contains no localhost URL. Browser checks in the isolated test shop verified sale-only warranty entry, transfer-reference appearance and cash-reference removal, clean bill header/terms, reduced stickers and explicit print controls. A 390-pixel mobile bill capture was inspected and its measured width did not overflow; the viewport was reset. No physical print or hosted CI result is claimed.
+
+The final exact build passed all 22 backend/HTTP cases again. The local migration runner applied the billing refinement successfully, and the updated LAN preview was restarted. No synthetic fixtures were added to the application database.

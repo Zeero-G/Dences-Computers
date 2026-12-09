@@ -16,6 +16,7 @@ model User {
   role String @default("worker")
   shopId String?
   disabled Boolean @default(false)
+  employee Employee?
   sessions Session[]
   accounts Account[]
 }
@@ -69,6 +70,9 @@ model Shop {
   name String
   address String
   phone String @default("")
+  newPhoneWarranty String @default("")
+  accessoryWarranty String @default("")
+  billTerms String @default("")
   billSequence Int @default(0)
   products Product[]
   sales Sale[]
@@ -86,9 +90,13 @@ model Product {
   sellingPrice Int
   lowStock Int @default(3)
   published Boolean @default(false)
+  deletedAt DateTime?
+  labelPrintedAt DateTime?
   image String @default("placeholder.svg")
   summary String @default("")
   color String @default("")
+  storage String @default("")
+  groupName String @default("")
   warranty String @default("No warranty")
   specs Json @default("[]")
   createdAt DateTime @default(now())
@@ -96,6 +104,7 @@ model Product {
   units StockUnit[]
   movements StockMovement[]
   @@index([shopId])
+  @@index([shopId,deletedAt])
 }
 model StockLot {
   id String @id @default(cuid())
@@ -107,6 +116,7 @@ model StockLot {
   supplier String @default("")
   reference String @default("")
   operationId String @unique
+  requestHash String?
   createdAt DateTime @default(now())
   units StockUnit[]
   @@index([productId,createdAt])
@@ -121,6 +131,10 @@ model StockUnit {
   serial String @unique
   imei String? @unique
   imei2 String? @unique
+  osVersion String @default("")
+  batteryHealth Int?
+  warranty String?
+  labelPrintedAt DateTime?
   sold Boolean @default(false)
   saleId String?
   @@index([productId,sold])
@@ -152,6 +166,7 @@ model Sale {
   paymentReference String @default("")
   paidAt DateTime?
   createdAt DateTime @default(now())
+  termsSnapshot String @default("")
   shopSnapshot Json
   lines SaleLine[]
 }
@@ -193,6 +208,8 @@ model CustomerRequest {
 }
 model Employee {
   id String @id @default(cuid())
+  userId String? @unique
+  user User? @relation(fields:[userId],references:[id],onDelete:SetNull)
   shopId String
   name String
   monthlySalary Int

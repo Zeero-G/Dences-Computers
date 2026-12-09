@@ -67,7 +67,8 @@ export function CartPage() {
                   </Link>
                   <div className="cart-item-main">
                     <div className="product-meta">
-                      {p.condition === "Used" ? "Pre-owned" : "New"} · {p.color}
+                      {p.condition === "Used" ? "Pre-owned" : "New"} ·{" "}
+                      {[p.color, p.storage].filter(Boolean).join(" / ")}
                     </div>
                     <Link href={`/product/${p.id}`}>
                       <h2>{p.name}</h2>

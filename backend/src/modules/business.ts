@@ -1,3 +1,4 @@
+import { DEFAULT_MOBILE_TERMS } from "../lib/billing-copy.ts";
 import { createHash, randomUUID, randomInt } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { database } from "../lib/db.ts";
@@ -30,8 +31,15 @@ export async function atomic<T>(
         timeout: 20000,
       });
     } catch (error) {
-      if ((error as { code?: string }).code !== "P2034" || attempt === 3)
-        throw error;
+      const failure = error as {
+        code?: string;
+        cause?: { originalCode?: string; kind?: string };
+      };
+      const retryable =
+        failure.code === "P2034" ||
+        failure.cause?.originalCode === "40001" ||
+        failure.cause?.originalCode === "40P01";
+      if (!retryable || attempt === 3) throw error;
     }
   }
   throw new BusinessError("Concurrent update; retry this operation", 409);
@@ -60,8 +68,8 @@ export async function shops(actor?: Actor) {
 }
 export async function catalogue() {
   const rows = await database().product.findMany({
-    where: { published: true },
-    include: { lots: { select: { remaining: true } } },
+    where: { published: true, deletedAt: null },
+    include: { lots: { select: { remaining: true } }, shop: true },
     orderBy: { createdAt: "desc" },
   });
   return rows.map((p) => ({
@@ -74,16 +82,24 @@ export async function catalogue() {
     image: p.image,
     summary: p.summary,
     color: p.color,
-    warranty: p.warranty,
-    specs: p.specs,
+    storage: p.storage,
+    groupName: p.groupName,
+    warranty:
+      p.category === "Accessories"
+        ? p.shop.accessoryWarranty || "Warranty confirmed at sale"
+        : p.category === "Phones" && p.condition === "New"
+          ? p.shop.newPhoneWarranty || "Warranty confirmed at sale"
+          : "Warranty confirmed at sale",
+    specs: p.category === "Phones" ? [] : p.specs,
     available: p.lots.reduce((s, l) => s + l.remaining, 0),
     shopId: p.shopId,
   }));
 }
-export async function inventory(actor: Actor, shopId: string) {
+export async function inventory(actor: Actor, shopId: string, deleted = false) {
+  if (deleted) manager(actor);
   shopAccess(actor, shopId);
   const rows = await database().product.findMany({
-    where: { shopId },
+    where: { shopId, deletedAt: deleted ? { not: null } : null },
     include: {
       lots: true,
       units: {
@@ -94,6 +110,9 @@ export async function inventory(actor: Actor, shopId: string) {
           serial: true,
           imei: true,
           imei2: true,
+          osVersion: true,
+          batteryHealth: true,
+          warranty: true,
         },
       },
     },
@@ -117,6 +136,8 @@ export async function saveProduct(
 ) {
   manager(actor);
   const data = v.productInput.parse(input);
+  if (!productId && data.category === "Phones" && !data.serialized)
+    throw new BusinessError("Phones need individual IMEI tracking");
   shopAccess(actor, data.shopId);
   return atomic(async (tx) => {
     if (!(await tx.shop.findUnique({ where: { id: data.shopId } })))
@@ -125,6 +146,11 @@ export async function saveProduct(
       const current = await tx.product.findUniqueOrThrow({
         where: { id: productId },
       });
+      if (current.deletedAt)
+        throw new BusinessError(
+          "Restore this deleted item before editing it",
+          409,
+        );
       if (
         current.shopId !== data.shopId ||
         current.serialized !== data.serialized ||
@@ -132,6 +158,30 @@ export async function saveProduct(
       )
         throw new BusinessError(
           "Shop, tracking method and barcode cannot change after creation",
+        );
+    }
+    if (data.groupName) {
+      const sibling = await tx.product.findFirst({
+        where: {
+          shopId: data.shopId,
+          groupName: { equals: data.groupName, mode: "insensitive" },
+          ...(productId ? { id: { not: productId } } : {}),
+        },
+      });
+      if (sibling) {
+        if (
+          sibling.brand !== data.brand ||
+          sibling.category !== data.category ||
+          sibling.serialized !== data.serialized
+        )
+          throw new BusinessError(
+            "Options in one product group must share brand, category and stock tracking method",
+          );
+        data.groupName = sibling.groupName;
+      }
+      if (!data.color && !data.storage)
+        throw new BusinessError(
+          "Enter a colour or storage option for a grouped product",
         );
     }
     const p = productId
@@ -150,18 +200,60 @@ export async function saveProduct(
     return p;
   });
 }
+export async function setProductDeleted(
+  actor: Actor,
+  productId: string,
+  deleted: boolean,
+) {
+  manager(actor);
+  return atomic(async (tx) => {
+    const product = await tx.product.findUniqueOrThrow({
+      where: { id: productId },
+    });
+    shopAccess(actor, product.shopId);
+    if (!!product.deletedAt === deleted) return product;
+    const updated = await tx.product.update({
+      where: { id: productId },
+      data: { deletedAt: deleted ? new Date() : null, published: false },
+    });
+    await event(
+      tx,
+      actor,
+      deleted ? "PRODUCT_DELETED" : "PRODUCT_RESTORED",
+      productId,
+      { name: product.name, barcode: product.barcode },
+      product.shopId,
+    );
+    return updated;
+  });
+}
 export async function receiveStock(actor: Actor, input: unknown) {
   manager(actor);
   const data = v.stockInput.parse(input);
+  for (const u of data.units) u.serial ||= u.imei ?? "";
+  const requestHash = hash({
+    ...data,
+    units: [...data.units].sort((a, b) => a.serial.localeCompare(b.serial)),
+  });
   return atomic(async (tx) => {
     const p = await tx.product.findUniqueOrThrow({
       where: { id: data.productId },
     });
     shopAccess(actor, p.shopId);
+    if (p.deletedAt)
+      throw new BusinessError(
+        "Restore this deleted item before receiving stock",
+        409,
+      );
     const prior = await tx.stockLot.findUnique({
       where: { operationId: data.operationId },
     });
     if (prior) {
+      if (prior.requestHash && prior.requestHash !== requestHash)
+        throw new BusinessError(
+          "This receiving reference has different details",
+          409,
+        );
       if (
         prior.productId !== data.productId ||
         prior.quantity !== data.quantity ||
@@ -177,22 +269,44 @@ export async function receiveStock(actor: Actor, input: unknown) {
         where: { lotId: prior.id },
         orderBy: { serial: "asc" },
       });
+      const identity = (rows: typeof data.units) =>
+        rows
+          .map((u) => [
+            u.serial,
+            u.imei ?? null,
+            u.imei2 ?? null,
+            u.osVersion,
+            u.batteryHealth,
+            u.warranty,
+          ])
+          .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
       if (
+        !prior.requestHash &&
         hash(
-          units.map((u) => ({
-            serial: u.serial,
-            imei: u.imei ?? undefined,
-            imei2: u.imei2 ?? undefined,
-          })),
-        ) !==
-        hash([...data.units].sort((a, b) => a.serial.localeCompare(b.serial)))
+          identity(
+            units.map((u) => ({
+              ...u,
+              imei: u.imei ?? undefined,
+              imei2: u.imei2 ?? undefined,
+            })),
+          ),
+        ) !== hash(identity(data.units))
       )
         throw new BusinessError(
-          "This receiving reference has different device identifiers",
+          "This receiving reference has different device details",
           409,
         );
       return { ...prior, units };
     }
+    if (
+      p.serialized &&
+      data.units.some((u) => (p.category === "Phones" ? !u.imei : !u.serial))
+    )
+      throw new BusinessError(
+        p.category === "Phones"
+          ? "Enter an IMEI for every phone"
+          : "Enter a serial number for each device",
+      );
     if (
       (p.serialized && data.units.length !== data.quantity) ||
       (!p.serialized && data.units.length)
@@ -226,6 +340,7 @@ export async function receiveStock(actor: Actor, input: unknown) {
         supplier: data.supplier,
         reference: data.reference,
         operationId: data.operationId,
+        requestHash,
       },
     });
     for (const u of data.units)
@@ -248,6 +363,38 @@ export async function receiveStock(actor: Actor, input: unknown) {
     };
   });
 }
+export async function updateDevice(
+  actor: Actor,
+  unitId: string,
+  input: unknown,
+) {
+  manager(actor);
+  const data = v.deviceDetailsInput.parse(input);
+  return atomic(async (tx) => {
+    const unit = await tx.stockUnit.findUniqueOrThrow({
+      where: { id: unitId },
+      include: { product: true },
+    });
+    shopAccess(actor, unit.product.shopId);
+    if (unit.product.deletedAt)
+      throw new BusinessError(
+        "Restore this deleted item before editing devices",
+        409,
+      );
+    if (unit.sold)
+      throw new BusinessError("Sold device details cannot be changed", 409);
+    const updated = await tx.stockUnit.update({ where: { id: unitId }, data });
+    await event(
+      tx,
+      actor,
+      "DEVICE_UPDATED",
+      unit.id,
+      data,
+      unit.product.shopId,
+    );
+    return updated;
+  });
+}
 async function allocate(tx: Tx, actor: Actor, saleId: string) {
   const sale = await tx.sale.findUniqueOrThrow({
     where: { id: saleId },
@@ -260,6 +407,11 @@ async function allocate(tx: Tx, actor: Actor, saleId: string) {
     const p = await tx.product.findUniqueOrThrow({
       where: { id: line.productId },
     });
+    if (p.deletedAt)
+      throw new BusinessError(
+        "Restore the deleted item before taking payment",
+        409,
+      );
     const selected = line.unitIds as string[];
     const units = p.serialized
       ? await tx.stockUnit.findMany({
@@ -358,13 +510,14 @@ async function allocate(tx: Tx, actor: Actor, saleId: string) {
 }
 export async function createSale(actor: Actor, input: unknown) {
   const data = v.saleInput.parse(input);
+  if (data.method !== "TRANSFER") data.reference = "";
   shopAccess(actor, data.shopId);
   if (
     data.paid &&
-    (!data.method || (data.method !== "CASH" && !data.reference))
+    (!data.method || (data.method === "TRANSFER" && !data.reference))
   )
     throw new BusinessError(
-      "Choose payment method and record the card/transfer reference",
+      "Choose payment method and record the bank transfer reference",
     );
   const requestHash = hash(data);
   const saleId = await atomic(async (tx) => {
@@ -393,7 +546,7 @@ export async function createSale(actor: Actor, input: unknown) {
       const p =
         unit?.product ??
         (await tx.product.findUnique({ where: { barcode: l.barcode } }));
-      if (!p || p.shopId !== data.shopId)
+      if (!p || p.deletedAt || p.shopId !== data.shopId)
         throw new BusinessError(`Barcode ${l.barcode} is not in this shop`);
       if (unit && used.has(unit.id))
         throw new BusinessError("This device is already on the bill");
@@ -406,12 +559,16 @@ export async function createSale(actor: Actor, input: unknown) {
       const unitPrice = l.unitPrice ?? p.sellingPrice;
       lines.push({
         productId: p.id,
-        name: p.name,
+        name: p.groupName
+          ? [p.groupName, p.color, p.storage, p.condition]
+              .filter(Boolean)
+              .join(" · ")
+          : p.name,
         barcode: l.barcode,
         quantity: l.quantity,
         unitPrice,
         catalogPrice: p.sellingPrice,
-        warranty: p.warranty,
+        warranty: l.warranty,
         condition: p.condition,
         unitIds: unit ? [unit.id] : [],
       });
@@ -432,7 +589,9 @@ export async function createSale(actor: Actor, input: unknown) {
         phone: data.phone,
         total,
         paymentMethod: data.paid ? data.method : null,
-        paymentReference: data.paid ? data.reference : "",
+        paymentReference:
+          data.paid && data.method === "TRANSFER" ? data.reference : "",
+        termsSnapshot: shop.billTerms || DEFAULT_MOBILE_TERMS,
         shopSnapshot: json({
           name: shop.name,
           address: shop.address,
@@ -456,7 +615,8 @@ export async function createSale(actor: Actor, input: unknown) {
 }
 export async function paySale(actor: Actor, saleId: string, input: unknown) {
   const data = v.paymentInput.parse(input);
-  if (data.method !== "CASH" && !data.reference)
+  if (data.method !== "TRANSFER") data.reference = "";
+  if (data.method === "TRANSFER" && !data.reference)
     throw new BusinessError("Payment reference is required");
   await atomic(async (tx) => {
     const sale = await tx.sale.findUniqueOrThrow({ where: { id: saleId } });
@@ -575,15 +735,58 @@ export async function addEmployee(actor: Actor, input: unknown) {
   const data = v.employeeInput.parse(input);
   shopAccess(actor, data.shopId);
   return atomic(async (tx) => {
-    const row = await tx.employee.create({ data });
-    await event(tx, actor, "EMPLOYEE_CREATED", row.id, data);
+    const user = await tx.user.findUniqueOrThrow({
+      where: { id: data.userId },
+    });
+    if (user.role !== "worker" || user.shopId !== data.shopId)
+      throw new BusinessError("Select an employee account in this shop");
+    if (data.legacyEmployeeId) {
+      const legacy = await tx.employee.findUniqueOrThrow({
+        where: { id: data.legacyEmployeeId },
+      });
+      if (legacy.userId || legacy.shopId !== data.shopId)
+        throw new BusinessError(
+          "Choose an unlinked earlier salary record in this shop",
+        );
+      const current = await tx.employee.findUnique({
+        where: { userId: user.id },
+      });
+      if (current) {
+        if (
+          current.monthlySalary !== 0 ||
+          (await tx.salaryPayment.count({ where: { employeeId: current.id } }))
+        )
+          throw new BusinessError(
+            "This employee already has an active salary record; its payment history must be retained",
+          );
+        await tx.employee.delete({ where: { id: current.id } });
+      }
+      await tx.employee.update({
+        where: { id: legacy.id },
+        data: { userId: user.id, name: user.name },
+      });
+    }
+    const row = await tx.employee.upsert({
+      where: { userId: user.id },
+      create: {
+        userId: user.id,
+        shopId: data.shopId,
+        name: user.name,
+        monthlySalary: data.monthlySalary,
+      },
+      update: { name: user.name, monthlySalary: data.monthlySalary },
+    });
+    await event(tx, actor, "EMPLOYEE_SALARY_UPDATED", row.id, {
+      userId: user.id,
+      monthlySalary: data.monthlySalary,
+    });
     return row;
   });
 }
 export async function paySalary(actor: Actor, input: unknown) {
   manager(actor);
   const data = v.salaryInput.parse(input);
-  if (data.method !== "CASH" && !data.reference)
+  if (data.method === "TRANSFER" && !data.reference)
     throw new BusinessError("Payment reference is required");
   return atomic(async (tx) => {
     const employee = await tx.employee.findUniqueOrThrow({
@@ -680,6 +883,15 @@ export async function createStaff(actor: Actor, input: unknown) {
       },
       select: { id: true, name: true, email: true, role: true, shopId: true },
     });
+    if (data.role === "worker" && data.shopId)
+      await tx.employee.create({
+        data: {
+          userId: id,
+          name: data.name,
+          shopId: data.shopId,
+          monthlySalary: 0,
+        },
+      });
     await event(tx, actor, "STAFF_CREATED", id, {
       email: user.email,
       role: user.role,

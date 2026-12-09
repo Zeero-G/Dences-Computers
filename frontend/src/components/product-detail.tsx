@@ -10,13 +10,20 @@ import {
   Truck,
 } from "lucide-react";
 import { useState } from "react";
-import { money, type Product } from "@/lib/products";
+import { money, groupProducts, type Product } from "@/lib/products";
 import { useStore } from "./store-provider";
 import { ProductCard } from "./product-card";
 
-export function ProductDetail({ product: p }: { product: Product }) {
-  const [image, setImage] = useState(p.image);
+export function ProductDetail({ product }: { product: Product }) {
+  const [selectedId, setSelectedId] = useState(product.id);
+  const [image, setImage] = useState(product.image);
   const { saved, toggleSaved, add, products } = useStore();
+  const variants = product.groupName
+    ? products.filter(
+        (v) => v.shopId === product.shopId && v.groupName === product.groupName,
+      )
+    : [product];
+  const p = variants.find((v) => v.id === selectedId) ?? product;
   const isSaved = saved.includes(p.id);
   return (
     <div className="container detail-page">
@@ -78,19 +85,50 @@ export function ProductDetail({ product: p }: { product: Product }) {
               {p.available > 0 ? `${p.available} available` : "Out of stock"}
             </span>
           </div>
+          {product.groupName && (
+            <label className="product-variant-picker">
+              Colour / storage
+              <select
+                value={p.id}
+                onChange={(e) => {
+                  setSelectedId(e.target.value);
+                  const next = variants.find((v) => v.id === e.target.value);
+                  if (next) setImage(next.image);
+                }}
+              >
+                {variants.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {[v.color, v.storage, v.condition]
+                      .filter(Boolean)
+                      .join(" / ")}{" "}
+                    — {money(v.price)}
+                    {v.available < 1 ? " · Out of stock" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="color-selection">
             <span>
               Colour <strong>{p.color}</strong>
+              {p.storage && (
+                <>
+                  {" "}
+                  · Storage <strong>{p.storage}</strong>
+                </>
+              )}
             </span>
           </div>
-          <dl className="quick-specs">
-            {p.specs.map(([title, value]) => (
-              <div key={title}>
-                <dt>{title}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
+          {p.specs.length > 0 && (
+            <dl className="quick-specs">
+              {p.specs.map(([title, value]) => (
+                <div key={title}>
+                  <dt>{title}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
           <div className="detail-actions">
             <button
               className="button primary"
@@ -138,8 +176,12 @@ export function ProductDetail({ product: p }: { product: Product }) {
           </Link>
         </div>
         <div className="product-grid">
-          {products
-            .filter((item) => item.id !== p.id)
+          {groupProducts(products)
+            .filter(
+              (item) =>
+                item.id !== p.id &&
+                (!p.groupName || item.groupName !== p.groupName),
+            )
             .sort(
               (a, b) =>
                 Number(b.category === p.category) -

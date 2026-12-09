@@ -25,23 +25,30 @@ export const productInput = z.object({
     .default("placeholder.svg"),
   summary: text(2000),
   color: text(100),
+  storage: text(100).default(""),
+  groupName: text(150).default(""),
   warranty: text(500).default("No warranty"),
   specs: z
     .array(z.tuple([text(100), text(500)]))
     .max(30)
     .default([]),
 });
+export const deviceDetailsInput = z.object({
+  osVersion: text(50).default(""),
+  batteryHealth: z.number().int().min(0).max(100).nullable().default(null),
+  warranty: text(500).nullable().default(null),
+});
 export const stockInput = z.object({
   productId: id,
   quantity: z.number().int().min(1).max(10000),
   unitCost: minor,
-  supplier: text(),
-  reference: text(),
+  supplier: text().default(""),
+  reference: text().default(""),
   operationId,
   units: z
     .array(
-      z.object({
-        serial: text(100).min(1),
+      deviceDetailsInput.extend({
+        serial: text(100).default(""),
         imei: z
           .string()
           .regex(/^\d{15}$/)
@@ -69,6 +76,7 @@ export const saleInput = z.object({
         barcode: text(100).min(1),
         quantity: z.number().int().min(1).max(1000),
         unitPrice: minor.optional(),
+        warranty: text(500).min(1),
       }),
     )
     .min(1)
@@ -80,7 +88,8 @@ export const paymentInput = z.object({
 });
 export const employeeInput = z.object({
   shopId: id,
-  name: text(150).min(1),
+  userId: id,
+  legacyEmployeeId: id.optional(),
   monthlySalary: minor,
 });
 export const salaryInput = paymentInput.extend({
@@ -96,6 +105,9 @@ export const expenseInput = paymentInput.extend({
   amount: minor.positive(),
 });
 export const shopInput = z.object({
+  newPhoneWarranty: text(500).optional(),
+  accessoryWarranty: text(500).optional(),
+  billTerms: text(3000).optional(),
   id,
   name: text(150).min(1),
   address: text(500).min(1),

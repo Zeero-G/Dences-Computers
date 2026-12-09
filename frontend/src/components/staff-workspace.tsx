@@ -1,4 +1,12 @@
 "use client";
+import {
+  DeviceFields,
+  DeviceSuggestions,
+  readDeviceFields,
+} from "./device-fields";
+import { DEFAULT_MOBILE_TERMS } from "../../../backend/src/lib/billing-copy";
+import { InventoryTree } from "./inventory-tree";
+import { PhonePresetPicker, PhoneColorField } from "./phone-preset-picker";
 import { operationId } from "@/lib/operation-id";
 import {
   useEffect,
@@ -70,7 +78,12 @@ type Finances = {
   salaryTotal: number;
   netProfit: number;
   paidBills: number;
-  employees: { id: string; name: string; monthlySalary: number }[];
+  employees: {
+    id: string;
+    userId: string | null;
+    name: string;
+    monthlySalary: number;
+  }[];
   payments: {
     id: string;
     period: string;
@@ -122,6 +135,7 @@ export function StaffWorkspace() {
   const [shopId, setShopId] = useState("");
   const [tab, setTab] = useState("Billing");
   const [period, setPeriod] = useState("month");
+  const [deletedItems, setDeletedItems] = useState<Item[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
   const [requests, setRequests] = useState<RequestRow[]>([]);
@@ -137,17 +151,29 @@ export function StaffWorkspace() {
   const [query, setQuery] = useState("");
   const [revision, setRevision] = useState(0);
   const [edit, setEdit] = useState<Item | null>(null);
+  const [variantSource, setVariantSource] = useState<Item | null>(null);
   const [productOpen, setProductOpen] = useState(false);
+  const [receiveQuantity, setReceiveQuantity] = useState(1);
+  const [receivedLot, setReceivedLot] = useState<string | null>(null);
   const [receive, setReceive] = useState<Item | null>(null);
+  useEffect(() => {
+    setReceiveQuantity(1);
+  }, [receive?.id]);
+  useEffect(() => {
+    setReceivedLot(null);
+  }, [shopId]);
   const [basket, setBasket] = useState<
     {
       barcode: string;
       name: string;
       quantity: number;
       price: number;
+      catalogPrice: number;
       serialized: boolean;
+      warranty: string;
     }[]
   >([]);
+  const [billPaid, setBillPaid] = useState(true);
   const [scan, setScan] = useState("");
   const [lastBill, setLastBill] = useState<Bill | null>(null);
   const billOperation = useRef({ signature: "", id: "" });
@@ -179,17 +205,19 @@ export function StaffWorkspace() {
       staffApi("inventory" + suffix),
       staffApi("sales" + suffix),
       staffApi("requests" + suffix),
-      ...(canManage
-        ? [
-            staffApi("finances" + suffix + `&period=${period}`),
-            staffApi("staff"),
-          ]
-        : []),
-      ...(user.role === "admin" ? [staffApi("audit")] : []),
+      canManage
+        ? staffApi("finances" + suffix + `&period=${period}`)
+        : Promise.resolve(null),
+      canManage ? staffApi("staff") : Promise.resolve([]),
+      user.role === "admin" ? staffApi("audit") : Promise.resolve([]),
+      canManage
+        ? staffApi("inventory" + suffix + "&deleted=true")
+        : Promise.resolve([]),
     ])
-      .then(([inventory, sales, orders, money, people, events]) => {
+      .then(([inventory, sales, orders, money, people, events, deleted]) => {
         if (!alive) return;
         setItems(inventory);
+        setDeletedItems(deleted);
         setBills(sales);
         setRequests(orders);
         setFinance(money ?? null);
@@ -285,16 +313,48 @@ export function StaffWorkspace() {
         ...old,
         {
           barcode: value,
-          name: p.name,
+          name: p.groupName
+            ? [p.groupName, p.color, p.storage].filter(Boolean).join(" · ")
+            : p.name,
           quantity: 1,
           price: p.sellingPrice,
+          catalogPrice: p.sellingPrice,
           serialized: serialUnit,
+          warranty:
+            p.category === "Accessories"
+              ? (shop?.accessoryWarranty ?? "")
+              : p.category === "Phones" && p.condition === "New"
+                ? (shop?.newPhoneWarranty ?? "")
+                : "",
         },
       ];
     });
     setScan("");
     setError("");
     setLastBill(null);
+  }
+  async function deleteItem(item: Item) {
+    const name = [
+      item.groupName || item.name,
+      item.storage,
+      item.color,
+      item.condition,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (
+      !window.confirm(
+        `Delete ${name}? This removes this option from active inventory, billing and the website. Its ${item.available} available items and all history are retained. You can restore it from Deleted items.`,
+      )
+    )
+      return;
+    await act(async () => {
+      await staffApi(`products/${item.id}`, "DELETE");
+      setProductOpen(false);
+      setReceive(null);
+      setEdit(null);
+      setVariantSource(null);
+    }, "Item deleted. Restore it from Deleted items if needed.");
   }
   async function saveProduct(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -314,7 +374,9 @@ export function StaffWorkspace() {
         published: f.get("published") === "on",
         summary: f.get("summary"),
         color: f.get("color"),
-        warranty: f.get("warranty") || "No warranty",
+        storage: f.get("storage"),
+        groupName: f.get("groupName"),
+
         image: edit?.image ?? "placeholder.svg",
         specs: String(f.get("specs") ?? "")
           .split("\n")
@@ -339,33 +401,33 @@ export function StaffWorkspace() {
     const f = new FormData(e.currentTarget);
     await act(async () => {
       const units = receive.serialized
-        ? String(f.get("units") ?? "")
-            .split("\n")
-            .filter((l) => l.trim())
-            .map((line) => {
-              const [serial, imei, imei2] = line
-                .split(",")
-                .map((s) => s.trim());
-              return {
-                serial,
-                ...(imei ? { imei } : {}),
-                ...(imei2 ? { imei2 } : {}),
-              };
-            })
+        ? Array.from({ length: Number(f.get("quantity")) }, (_, i) => {
+            const prefix = `device-${i}-`;
+            const imei = String(f.get(`${prefix}imei`) ?? "").trim();
+            const imei2 = String(f.get(`${prefix}imei2`) ?? "").trim();
+            return {
+              serial: String(f.get(`${prefix}serial`) ?? "").trim() || imei,
+              ...(imei ? { imei } : {}),
+              ...(imei2 ? { imei2 } : {}),
+              ...readDeviceFields(f, prefix),
+            };
+          })
         : [];
-      await staffApi(
+      const received = await staffApi(
         "stock",
         "POST",
         idempotent(stockOperation, {
           productId: receive.id,
           quantity: Number(f.get("quantity")),
           unitCost: asMinor(f.get("cost")),
-          supplier: f.get("supplier"),
-          reference: f.get("reference"),
+          supplier: "",
+          reference: "",
           units,
         }),
       );
+      setReceivedLot(receive.serialized ? received.id : null);
       setReceive(null);
+      setReceiveQuantity(1);
       stockOperation.current = { signature: "", id: "" };
     }, "Stock received and recorded in movement history.");
   }
@@ -387,6 +449,7 @@ export function StaffWorkspace() {
             barcode: l.barcode,
             quantity: l.quantity,
             unitPrice: l.price,
+            warranty: l.warranty,
           })),
         }),
       );
@@ -499,7 +562,7 @@ export function StaffWorkspace() {
         </nav>
         <div className="staff-profile">
           <strong>{user.name}</strong>
-          <span>{user.role}</span>
+          <span>{user.role === "worker" ? "Employee" : user.role}</span>
           <button onClick={logout}>
             <LogOut size={17} />
             Sign out
@@ -589,7 +652,7 @@ export function StaffWorkspace() {
                 <div className="staff-picker">
                   {items
                     .filter((p) =>
-                      `${p.name} ${p.barcode}`
+                      `${p.name} ${p.groupName} ${p.color} ${p.storage} ${p.barcode}`
                         .toLowerCase()
                         .includes(query.toLowerCase()),
                     )
@@ -602,7 +665,8 @@ export function StaffWorkspace() {
                         <span>
                           <strong>{p.name}</strong>
                           <small>
-                            {p.available} available · {p.condition}
+                            {p.available} available · {p.condition} ·{" "}
+                            {[p.color, p.storage].filter(Boolean).join(" / ")}
                           </small>
                         </span>
                         <b>{cash(p.sellingPrice)}</b>
@@ -628,6 +692,16 @@ export function StaffWorkspace() {
                   <div className="staff-basket-line" key={l.barcode}>
                     <strong>{l.name}</strong>
                     <small>{l.barcode}</small>
+                    <small>
+                      Catalogue: {cash(l.catalogPrice)} each. Change the agreed
+                      price for this bill below.
+                    </small>
+                    {l.price < l.catalogPrice && (
+                      <p className="staff-line-discount">
+                        Discount:{" "}
+                        {cash((l.catalogPrice - l.price) * l.quantity)} total
+                      </p>
+                    )}
                     <div>
                       <Field label="Qty">
                         <input
@@ -647,7 +721,7 @@ export function StaffWorkspace() {
                           }
                         />
                       </Field>
-                      <Field label="Selling price (LKR)">
+                      <Field label="Agreed unit price (LKR)">
                         <input
                           type="number"
                           min="0"
@@ -664,6 +738,24 @@ export function StaffWorkspace() {
                                         Number(e.target.value) * 100,
                                       ),
                                     }
+                                  : x,
+                              ),
+                            )
+                          }
+                        />
+                      </Field>
+                      <Field label="Warranty agreed at sale *">
+                        <input
+                          required
+                          maxLength={500}
+                          list="sale-warranty-options"
+                          value={l.warranty}
+                          placeholder="Choose or enter warranty"
+                          onChange={(e) =>
+                            setBasket((old) =>
+                              old.map((x, i) =>
+                                i === index
+                                  ? { ...x, warranty: e.target.value }
                                   : x,
                               ),
                             )
@@ -694,20 +786,27 @@ export function StaffWorkspace() {
                 <Field label="Phone (optional)">
                   <input name="phone" type="tel" maxLength={30} />
                 </Field>
-                <div className="staff-form-row">
-                  <Field label="Payment method">
-                    <select name="method">
-                      <option value="CASH">Cash</option>
-                      <option value="TRANSFER">Bank transfer</option>
-                      <option value="CARD">Card</option>
-                    </select>
-                  </Field>
-                  <Field label="Trace / transaction number">
-                    <input name="reference" maxLength={100} />
-                  </Field>
-                </div>
+                <PaymentFields requireReference={billPaid} />
+                <datalist id="sale-warranty-options">
+                  {[
+                    "7 days",
+                    "1 month",
+                    "3 months",
+                    "6 months",
+                    "12 months",
+                    "Manufacturer warranty — see supplied terms",
+                    "No additional commercial warranty",
+                  ].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </datalist>
                 <label className="staff-check">
-                  <input name="paid" type="checkbox" defaultChecked />
+                  <input
+                    name="paid"
+                    type="checkbox"
+                    checked={billPaid}
+                    onChange={(e) => setBillPaid(e.target.checked)}
+                  />
                   Full payment received and checked
                 </label>
                 <p className="staff-hint">
@@ -788,6 +887,7 @@ export function StaffWorkspace() {
                   onClick={() => {
                     setProductOpen(true);
                     setEdit(null);
+                    setVariantSource(null);
                     setReceive(null);
                   }}
                 >
@@ -796,23 +896,79 @@ export function StaffWorkspace() {
                 </button>
               )}
             </div>
+            {canManage && (
+              <details className="inventory-table-details">
+                <summary>Deleted items ({deletedItems.length})</summary>
+                <p className="staff-hint">
+                  Deleted items are unavailable for sales and hidden from the
+                  website. Stock and history remain recorded. Restoring keeps
+                  the item unpublished until you publish it again.
+                </p>
+                {deletedItems.map((p) => (
+                  <div className="inventory-device" key={p.id}>
+                    <strong>
+                      {[p.groupName || p.name, p.storage, p.color, p.condition]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </strong>
+                    <p>
+                      {p.available} in retained stock ·{" "}
+                      {cash(p.stockValue ?? 0)} stock cost
+                    </p>
+                    <button
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        void act(async () => {
+                          await staffApi(`products/${p.id}/restore`, "PATCH");
+                        }, "Item restored. Publish it when ready.");
+                      }}
+                    >
+                      Restore item
+                    </button>
+                  </div>
+                ))}
+                {!deletedItems.length && (
+                  <p className="staff-hint">No deleted items in this shop.</p>
+                )}
+              </details>
+            )}
             {canManage && productOpen && (
               <form
                 className="staff-editor"
-                key={edit?.id ?? "new"}
+                key={
+                  edit?.id ??
+                  (variantSource ? `option-${variantSource.id}` : "new")
+                }
                 onSubmit={saveProduct}
               >
                 <div className="staff-editor-heading">
-                  <h2>{edit ? "Edit product" : "Add a product"}</h2>
+                  <h2>
+                    {edit
+                      ? "Edit product"
+                      : variantSource
+                        ? "Add a colour / storage option"
+                        : "Add a product"}
+                  </h2>
                   <button type="button" onClick={() => setProductOpen(false)}>
                     Close
                   </button>
                 </div>
+                <PhonePresetPicker
+                  key={edit?.id ?? variantSource?.id ?? "new"}
+                  canApply={!edit && !variantSource}
+                  initialModel={
+                    (edit ?? variantSource)?.groupName ||
+                    (edit ?? variantSource)?.name ||
+                    ""
+                  }
+                  initialBrand={(edit ?? variantSource)?.brand || ""}
+                />
                 <div className="staff-form-grid">
                   <Field label="Product name *">
                     <input
                       name="name"
-                      defaultValue={edit?.name}
+                      defaultValue={(edit ?? variantSource)?.name}
                       required
                       maxLength={200}
                     />
@@ -820,14 +976,26 @@ export function StaffWorkspace() {
                   <Field label="Brand">
                     <input
                       name="brand"
-                      defaultValue={edit?.brand}
+                      defaultValue={(edit ?? variantSource)?.brand}
                       maxLength={100}
                     />
                   </Field>
-                  <Field label="Category">
+                  <Field label="Item type">
                     <select
                       name="category"
-                      defaultValue={edit?.category ?? "Accessories"}
+                      onChange={(e) => {
+                        if (e.target.value === "Phones" && !edit) {
+                          const tracking =
+                            e.currentTarget.form?.elements.namedItem(
+                              "serialized",
+                            );
+                          if (tracking instanceof HTMLInputElement)
+                            tracking.checked = true;
+                        }
+                      }}
+                      defaultValue={
+                        (edit ?? variantSource)?.category ?? "Accessories"
+                      }
                     >
                       {["Accessories", "Phones", "Laptops"].map((c) => (
                         <option key={c}>{c}</option>
@@ -837,7 +1005,7 @@ export function StaffWorkspace() {
                   <Field label="Condition">
                     <select
                       name="condition"
-                      defaultValue={edit?.condition ?? "New"}
+                      defaultValue={(edit ?? variantSource)?.condition ?? "New"}
                     >
                       <option>New</option>
                       <option>Used</option>
@@ -850,7 +1018,11 @@ export function StaffWorkspace() {
                       min="0"
                       step="0.01"
                       required
-                      defaultValue={edit ? edit.sellingPrice / 100 : ""}
+                      defaultValue={
+                        (edit ?? variantSource)
+                          ? (edit ?? variantSource)!.sellingPrice / 100
+                          : ""
+                      }
                     />
                   </Field>
                   <Field label="Low-stock alert at">
@@ -859,29 +1031,51 @@ export function StaffWorkspace() {
                       type="number"
                       min={0}
                       max={10000}
-                      defaultValue={edit?.lowStock ?? 3}
+                      defaultValue={(edit ?? variantSource)?.lowStock ?? 3}
                       required
                     />
                   </Field>
-                  <Field label="Colour">
+                  <Field label="Model / product group (optional)">
                     <input
-                      name="color"
-                      defaultValue={edit?.color}
+                      name="groupName"
+                      maxLength={150}
+                      defaultValue={(edit ?? variantSource)?.groupName ?? ""}
+                      list="product-model-groups"
+                      placeholder="e.g. iPhone 14"
+                    />
+                    <datalist id="product-model-groups">
+                      {[
+                        ...new Set(
+                          items.map((p) => p.groupName).filter(Boolean),
+                        ),
+                      ].map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                  </Field>
+                  <Field label="Storage (optional)">
+                    <input
+                      name="storage"
+                      list="phone-storage-options"
                       maxLength={100}
+                      defaultValue={edit?.storage ?? ""}
+                      placeholder="e.g. 128 GB"
                     />
                   </Field>
-                  <Field label="Warranty terms">
-                    <input
-                      name="warranty"
-                      defaultValue={edit?.warranty ?? "No warranty"}
-                      maxLength={500}
-                    />
-                  </Field>
+                  <PhoneColorField
+                    model={
+                      (edit ?? variantSource)?.groupName ||
+                      (edit ?? variantSource)?.name ||
+                      ""
+                    }
+                    brand={(edit ?? variantSource)?.brand || ""}
+                    initialColor={edit?.color ?? ""}
+                  />
                 </div>
                 <Field label="Description">
                   <textarea
                     name="summary"
-                    defaultValue={edit?.summary}
+                    defaultValue={(edit ?? variantSource)?.summary}
                     rows={3}
                     maxLength={2000}
                   />
@@ -890,7 +1084,7 @@ export function StaffWorkspace() {
                   <textarea
                     name="specs"
                     rows={3}
-                    defaultValue={edit?.specs
+                    defaultValue={(edit ?? variantSource)?.specs
                       .map((s) => s.join(": "))
                       .join("\n")}
                   />
@@ -899,7 +1093,7 @@ export function StaffWorkspace() {
                   <input
                     name="serialized"
                     type="checkbox"
-                    defaultChecked={edit?.serialized}
+                    defaultChecked={(edit ?? variantSource)?.serialized}
                     disabled={!!edit}
                   />
                   {edit && (
@@ -915,13 +1109,19 @@ export function StaffWorkspace() {
                   <input
                     name="published"
                     type="checkbox"
-                    defaultChecked={edit?.published}
+                    defaultChecked={(edit ?? variantSource)?.published}
                   />
                   Publish on the customer website
                 </label>
                 <p className="staff-hint">
-                  A unique barcode is generated automatically. Product photos
-                  use the neutral placeholder until an image is configured.
+                  Use the same model group for all colours/storage options. Each
+                  option keeps its own price, barcode and stock. Leave the group
+                  blank for a standalone item.
+                </p>
+                <p className="staff-hint">
+                  A unique stock ID is generated automatically. Each received
+                  device gets its own QR sticker. Product photos use the neutral
+                  placeholder until an image is configured.
                 </p>
                 <button className="button primary" disabled={busy}>
                   Save product
@@ -929,7 +1129,11 @@ export function StaffWorkspace() {
               </form>
             )}
             {canManage && receive && (
-              <form className="staff-editor" onSubmit={receiveStock}>
+              <form
+                className="staff-editor"
+                onSubmit={receiveStock}
+                key={receive.id}
+              >
                 <div className="staff-editor-heading">
                   <h2>Receive · {receive.name}</h2>
                   <button type="button" onClick={() => setReceive(null)}>
@@ -943,6 +1147,18 @@ export function StaffWorkspace() {
                       type="number"
                       min={1}
                       max={receive.serialized ? 500 : 10000}
+                      value={receiveQuantity}
+                      onChange={(e) =>
+                        setReceiveQuantity(
+                          Math.max(
+                            1,
+                            Math.min(
+                              receive.serialized ? 500 : 10000,
+                              Number(e.target.value) || 1,
+                            ),
+                          ),
+                        )
+                      }
                       required
                     />
                   </Field>
@@ -955,163 +1171,273 @@ export function StaffWorkspace() {
                       required
                     />
                   </Field>
-                  <Field label="Supplier / import source">
-                    <input name="supplier" maxLength={200} />
-                  </Field>
-                  <Field label="Supplier bill reference">
-                    <input name="reference" maxLength={200} />
-                  </Field>
                 </div>
                 {receive.serialized && (
-                  <Field label="One line per device: serial, IMEI, second IMEI (IMEIs optional)">
-                    <textarea
-                      name="units"
-                      rows={5}
-                      required
-                      placeholder="SERIAL123, 123456789012345"
-                    />
-                  </Field>
+                  <div className="device-receive-list">
+                    <p className="staff-hint">
+                      One row per physical device. Phones need an IMEI; other
+                      devices need a serial. Version and battery health must
+                      come from the actual device; leave unknown values blank.
+                    </p>
+                    {Array.from({ length: receiveQuantity }, (_, i) => (
+                      <fieldset key={i} className="device-receive-row">
+                        <legend>Device {i + 1}</legend>
+                        <div className="staff-form-grid">
+                          {receive.category !== "Phones" && (
+                            <Field label="Serial number">
+                              <input
+                                name={`device-${i}-serial`}
+                                maxLength={100}
+                                required
+                              />
+                            </Field>
+                          )}
+                          <Field label="IMEI">
+                            <input
+                              name={`device-${i}-imei`}
+                              required={receive.category === "Phones"}
+                              inputMode="numeric"
+                              pattern="[0-9]{15}"
+                              maxLength={15}
+                            />
+                          </Field>
+                          <Field label="Second IMEI">
+                            <input
+                              name={`device-${i}-imei2`}
+                              inputMode="numeric"
+                              pattern="[0-9]{15}"
+                              maxLength={15}
+                            />
+                          </Field>
+                        </div>
+                        <DeviceFields prefix={`device-${i}-`} />
+                      </fieldset>
+                    ))}
+                  </div>
                 )}
                 <button className="button primary" disabled={busy}>
                   Receive stock
                 </button>
               </form>
             )}
-            <div className="staff-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th>Barcode</th>
-                    <th>Available</th>
-                    <th>Selling price</th>
-                    {canManage && <th>Stock cost</th>}
-                    <th>Website</th>
-                    {canManage && <th>Actions</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {items
-                    .filter((p) =>
-                      `${p.name} ${p.brand} ${p.barcode}`
-                        .toLowerCase()
-                        .includes(query.toLowerCase()),
-                    )
-                    .map((p) => (
-                      <tr key={p.id}>
-                        <td>
-                          <strong>{p.name}</strong>
-                          <small>
-                            {p.condition} · {p.category}
-                            {p.serialized ? " · Serialized" : ""}
-                          </small>
-                        </td>
-                        <td className="staff-code">{p.barcode}</td>
-                        <td>
-                          <span
-                            className={`staff-status ${p.available <= p.lowStock ? "warn" : "good"}`}
-                          >
-                            {p.available}
-                            {p.available <= p.lowStock ? " · Low stock" : ""}
-                          </span>
-                        </td>
-                        <td>{cash(p.sellingPrice)}</td>
-                        {canManage && <td>{cash(p.stockValue ?? 0)}</td>}
-                        <td>{p.published ? "Published" : "Hidden"}</td>
-                        {canManage && (
+            <DeviceSuggestions
+              versions={items.flatMap((p) => p.units.map((u) => u.osVersion))}
+            />
+            {canManage && (
+              <>
+                <div className="staff-row-actions inventory-print-actions">
+                  <Link
+                    className="button secondary"
+                    href={`/staff/labels/all?shop=${encodeURIComponent(shopId)}`}
+                    target="_blank"
+                  >
+                    All available device stickers
+                  </Link>
+                  {receivedLot && (
+                    <Link
+                      className="button secondary"
+                      target="_blank"
+                      href={`/staff/labels/all?shop=${encodeURIComponent(shopId)}&lot=${encodeURIComponent(receivedLot)}`}
+                    >
+                      Stickers from last receiving
+                    </Link>
+                  )}
+                </div>
+                <InventoryTree
+                  items={items}
+                  query={query}
+                  busy={busy}
+                  onEdit={(p) => {
+                    setEdit(p);
+                    setVariantSource(null);
+                    setProductOpen(true);
+                    setReceive(null);
+                  }}
+                  onReceive={(p) => {
+                    setReceive(p);
+                    setReceiveQuantity(1);
+                    setProductOpen(false);
+                  }}
+                  onOption={(p) => {
+                    setEdit(null);
+                    setVariantSource(p);
+                    setProductOpen(true);
+                    setReceive(null);
+                  }}
+                  onDelete={(p) => {
+                    void deleteItem(p);
+                  }}
+                  onDevice={async (id, details) => {
+                    await act(async () => {
+                      await staffApi(`devices/${id}`, "PATCH", details);
+                    }, "Device details saved");
+                  }}
+                />
+              </>
+            )}
+            <details className="inventory-table-details" open={!canManage}>
+              <summary>Detailed product table and photo uploads</summary>
+              <div className="staff-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th>Barcode</th>
+                      <th>Available</th>
+                      <th>Selling price</th>
+                      {canManage && <th>Stock cost</th>}
+                      <th>Website</th>
+                      {canManage && <th>Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items
+                      .filter((p) =>
+                        `${p.name} ${p.groupName} ${p.color} ${p.storage} ${p.brand} ${p.barcode}`
+                          .toLowerCase()
+                          .includes(query.toLowerCase()),
+                      )
+                      .map((p) => (
+                        <tr key={p.id}>
                           <td>
-                            <div className="staff-row-actions">
-                              <button
-                                onClick={() => {
-                                  setEdit(p);
-                                  setProductOpen(true);
-                                  setReceive(null);
-                                }}
-                              >
-                                Edit
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setReceive(p);
-                                  setProductOpen(false);
-                                }}
-                              >
-                                Receive
-                              </button>
-                              <Link
-                                target="_blank"
-                                href={`/staff/labels/${p.barcode}`}
-                              >
-                                Labels
-                              </Link>
-                              <label className="staff-photo-action">
-                                Photo
-                                <input
-                                  type="file"
-                                  accept="image/png,image/jpeg,image/webp"
-                                  aria-label={`Update photo for ${p.name}`}
-                                  onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (!file) return;
-                                    void act(async () => {
-                                      if (file.size > 2 * 1024 * 1024)
-                                        throw new Error(
-                                          "Use an image up to 2 MB",
-                                        );
-                                      const response = await fetch(
-                                        `/api/business/images/${p.id}`,
-                                        {
-                                          method: "POST",
-                                          headers: {
-                                            "Content-Type": file.type,
-                                          },
-                                          body: file,
-                                        },
-                                      );
-                                      if (!response.ok)
-                                        throw new Error(
-                                          (await response.json()).error ??
-                                            "Photo upload failed",
-                                        );
-                                    }, "Product photo saved");
-                                    e.target.value = "";
-                                  }}
-                                />
-                              </label>
-                            </div>
-                            {p.units.length > 0 && (
-                              <details>
-                                <summary>{p.units.length} devices</summary>
-                                {p.units.map((u) => (
-                                  <div className="staff-unit" key={u.id}>
-                                    <span>
-                                      {u.serial}
-                                      {u.imei ? ` · ${u.imei}` : ""}
-                                    </span>
-                                    <Link
-                                      href={`/staff/labels/${u.barcode}`}
-                                      target="_blank"
-                                    >
-                                      Print device label
-                                    </Link>
-                                  </div>
-                                ))}
-                              </details>
-                            )}
+                            <strong>{p.groupName || p.name}</strong>
+                            <small>
+                              {[p.color, p.storage].filter(Boolean).join(" · ")}
+                            </small>
+                            <small>
+                              {p.condition} · {p.category}
+                              {p.serialized ? " · Serialized" : ""}
+                            </small>
                           </td>
-                        )}
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-              {!items.length && (
-                <Empty>
-                  {canManage
-                    ? "Add your first product, then receive its stock. No sample inventory has been loaded."
-                    : "The owner or admin has not added stock yet."}
-                </Empty>
-              )}
-            </div>
+                          <td className="staff-code">{p.barcode}</td>
+                          <td>
+                            <span
+                              className={`staff-status ${p.available <= p.lowStock ? "warn" : "good"}`}
+                            >
+                              {p.available}
+                              {p.available <= p.lowStock ? " · Low stock" : ""}
+                            </span>
+                          </td>
+                          <td>{cash(p.sellingPrice)}</td>
+                          {canManage && <td>{cash(p.stockValue ?? 0)}</td>}
+                          <td>{p.published ? "Published" : "Hidden"}</td>
+                          {canManage && (
+                            <td>
+                              <div className="staff-row-actions">
+                                <button
+                                  className="staff-danger"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    void deleteItem(p);
+                                  }}
+                                >
+                                  Delete item
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setEdit(p);
+                                    setVariantSource(null);
+                                    setProductOpen(true);
+                                    setReceive(null);
+                                  }}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setReceive(p);
+                                    setProductOpen(false);
+                                  }}
+                                >
+                                  Receive
+                                </button>
+                                {p.groupName && (
+                                  <button
+                                    onClick={() => {
+                                      setEdit(null);
+                                      setVariantSource(p);
+                                      setProductOpen(true);
+                                      setReceive(null);
+                                    }}
+                                  >
+                                    Add option
+                                  </button>
+                                )}
+                                <Link
+                                  target="_blank"
+                                  href={`/staff/labels/${p.barcode}`}
+                                >
+                                  Labels
+                                </Link>
+                                <label className="staff-photo-action">
+                                  Photo
+                                  <input
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    aria-label={`Update photo for ${p.name}`}
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      if (!file) return;
+                                      void act(async () => {
+                                        if (file.size > 2 * 1024 * 1024)
+                                          throw new Error(
+                                            "Use an image up to 2 MB",
+                                          );
+                                        const response = await fetch(
+                                          `/api/business/images/${p.id}`,
+                                          {
+                                            method: "POST",
+                                            headers: {
+                                              "Content-Type": file.type,
+                                            },
+                                            body: file,
+                                          },
+                                        );
+                                        if (!response.ok)
+                                          throw new Error(
+                                            (await response.json()).error ??
+                                              "Photo upload failed",
+                                          );
+                                      }, "Product photo saved");
+                                      e.target.value = "";
+                                    }}
+                                  />
+                                </label>
+                              </div>
+                              {p.units.length > 0 && (
+                                <details>
+                                  <summary>{p.units.length} devices</summary>
+                                  {p.units.map((u) => (
+                                    <div className="staff-unit" key={u.id}>
+                                      <span>
+                                        {u.serial}
+                                        {u.imei ? ` · ${u.imei}` : ""}
+                                      </span>
+                                      <Link
+                                        href={`/staff/labels/${u.barcode}`}
+                                        target="_blank"
+                                      >
+                                        Print device label
+                                      </Link>
+                                    </div>
+                                  ))}
+                                </details>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+                {!items.length && (
+                  <Empty>
+                    {canManage
+                      ? "Add your first product, then receive its stock. No sample inventory has been loaded."
+                      : "The owner or admin has not added stock yet."}
+                  </Empty>
+                )}
+              </div>
+            </details>
           </>
         )}
         {tab === "Orders" && (
@@ -1289,11 +1615,13 @@ export function StaffWorkspace() {
                   <Field label="Employee">
                     <select name="employeeId" required>
                       <option value="">Choose employee</option>
-                      {finance.employees.map((e) => (
-                        <option key={e.id} value={e.id}>
-                          {e.name} · {cash(e.monthlySalary)} / month
-                        </option>
-                      ))}
+                      {finance.employees
+                        .filter((e) => e.userId)
+                        .map((e) => (
+                          <option key={e.id} value={e.id}>
+                            {e.name} · {cash(e.monthlySalary)} / month
+                          </option>
+                        ))}
                     </select>
                   </Field>
                   <Field label="Salary month">
@@ -1317,11 +1645,13 @@ export function StaffWorkspace() {
                   </button>
                 </form>
                 <h3>Employees</h3>
-                {finance.employees.map((e) => (
-                  <p key={e.id}>
-                    {e.name} · {cash(e.monthlySalary)} / month
-                  </p>
-                ))}
+                {finance.employees
+                  .filter((e) => e.userId)
+                  .map((e) => (
+                    <p key={e.id}>
+                      {e.name} · {cash(e.monthlySalary)} / month
+                    </p>
+                  ))}
                 <form
                   className="staff-editor compact"
                   onSubmit={(e) => {
@@ -1331,16 +1661,46 @@ export function StaffWorkspace() {
                     void act(async () => {
                       await staffApi("employees", "POST", {
                         shopId,
-                        name: f.get("name"),
+                        userId: f.get("userId"),
+                        ...(f.get("legacyEmployeeId")
+                          ? { legacyEmployeeId: f.get("legacyEmployeeId") }
+                          : {}),
                         monthlySalary: asMinor(f.get("salary")),
                       });
                       form.reset();
-                    }, "Employee added");
+                    }, "Employee salary saved");
                   }}
                 >
-                  <Field label="Employee name">
-                    <input name="name" required maxLength={150} />
+                  <Field label="Employee account">
+                    <select name="userId" required>
+                      <option value="">Choose employee</option>
+                      {team
+                        .filter(
+                          (p) => p.role === "worker" && p.shopId === shopId,
+                        )
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                    </select>
                   </Field>
+                  {finance.employees.some((e) => !e.userId) && (
+                    <Field label="Link an earlier salary record (optional)">
+                      <select name="legacyEmployeeId">
+                        <option value="">
+                          Use this account's salary record
+                        </option>
+                        {finance.employees
+                          .filter((e) => !e.userId)
+                          .map((e) => (
+                            <option key={e.id} value={e.id}>
+                              {e.name}
+                            </option>
+                          ))}
+                      </select>
+                    </Field>
+                  )}
                   <Field label="Monthly salary (LKR)">
                     <input
                       name="salary"
@@ -1351,7 +1711,7 @@ export function StaffWorkspace() {
                     />
                   </Field>
                   <button className="button secondary" disabled={busy}>
-                    Add employee
+                    Save employee salary
                   </button>
                 </form>
               </section>
@@ -1435,7 +1795,7 @@ export function StaffWorkspace() {
                     <tr key={p.id}>
                       <td>{p.name}</td>
                       <td>{p.email}</td>
-                      <td>{p.role}</td>
+                      <td>{p.role === "worker" ? "Employee" : p.role}</td>
                       <td>
                         {shops.find((s) => s.id === p.shopId)?.name ??
                           "Both shops"}
@@ -1508,7 +1868,7 @@ export function StaffWorkspace() {
                 </Field>
                 <Field label="Role">
                   <select name="role">
-                    <option value="worker">Worker</option>
+                    <option value="worker">Employee</option>
                     {user.role === "admin" && (
                       <>
                         <option value="owner">Owner</option>
@@ -1517,7 +1877,7 @@ export function StaffWorkspace() {
                     )}
                   </select>
                 </Field>
-                <Field label="Assigned shop (required for worker)">
+                <Field label="Assigned shop (required for employee)">
                   <select name="shopId" defaultValue={shopId}>
                     <option value="">Both shops (owner/admin)</option>
                     {shops.map((s) => (
@@ -1547,6 +1907,9 @@ export function StaffWorkspace() {
                   name: f.get("name"),
                   address: f.get("address"),
                   phone: f.get("phone"),
+                  newPhoneWarranty: f.get("newPhoneWarranty"),
+                  accessoryWarranty: f.get("accessoryWarranty"),
+                  billTerms: f.get("billTerms"),
                 });
               }, "Shop details saved for future bills");
             }}
@@ -1575,6 +1938,30 @@ export function StaffWorkspace() {
                 type="tel"
                 defaultValue={shop.phone}
                 maxLength={30}
+              />
+            </Field>
+            <Field label="Standard new-phone warranty">
+              <input
+                name="newPhoneWarranty"
+                defaultValue={shop.newPhoneWarranty ?? ""}
+                maxLength={500}
+                placeholder="Set the shop's actual warranty"
+              />
+            </Field>
+            <Field label="Standard accessory warranty">
+              <input
+                name="accessoryWarranty"
+                defaultValue={shop.accessoryWarranty ?? ""}
+                maxLength={500}
+                placeholder="Set the shop's actual warranty"
+              />
+            </Field>
+            <Field label="Bill terms and conditions">
+              <textarea
+                name="billTerms"
+                defaultValue={shop.billTerms || DEFAULT_MOBILE_TERMS}
+                maxLength={3000}
+                rows={7}
               />
             </Field>
             <p className="staff-hint">
@@ -1685,19 +2072,32 @@ export function StaffWorkspace() {
     </div>
   );
 }
-function PaymentFields() {
+function PaymentFields({
+  requireReference = true,
+}: {
+  requireReference?: boolean;
+}) {
+  const [method, setMethod] = useState("CASH");
   return (
     <div className="staff-form-row">
       <Field label="Payment method">
-        <select name="method">
+        <select
+          name="method"
+          value={method}
+          onChange={(e) => setMethod(e.target.value)}
+        >
           <option value="CASH">Cash</option>
           <option value="TRANSFER">Bank transfer</option>
           <option value="CARD">Card</option>
         </select>
       </Field>
-      <Field label="Payment reference">
-        <input name="reference" maxLength={100} />
-      </Field>
+      {method === "TRANSFER" ? (
+        <Field label="Bank transfer reference">
+          <input name="reference" required={requireReference} maxLength={100} />
+        </Field>
+      ) : (
+        <input name="reference" type="hidden" value="" />
+      )}
     </div>
   );
 }

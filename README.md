@@ -28,12 +28,12 @@ The connected app requires a running Node server and PostgreSQL; static `out/` h
 ## First-use workflow
 
 1. Sign in as admin. Add the shop phone number in **Shop settings**; the supplied Ratnapura address and Dences logo are already configured.
-2. Create owner/worker accounts in **Team**. Workers must be assigned to one shop. Admin sees both shops and technical activity; owner sees business costs, profit and operations; worker sees selling prices and permitted sales only.
+2. Create owner/employee accounts in **Team**. Employee accounts use the worker permission role and must be assigned to one shop; their linked salary profile is created automatically. Admin sees both shops and technical activity; owner sees business costs, profit and operations; worker sees selling prices and permitted sales only.
 3. Choose a shop, then **Inventory → Add product**. Select quantity or serial/IMEI tracking. Upload a product photo using **Photo**, and publish the item when ready.
-4. **Receive** quantities with unit purchase cost and supplier bill reference. Serialized stock needs one serial row per item, with optional first/second IMEI.
-5. Print **Labels** for quantity products or individual devices. Use a keyboard-style Code 128 barcode scanner; scanning followed by Enter adds the item in **Billing**.
-6. Save a paid bill only after checking the actual cash/card/transfer. Card/transfer require a trace reference. An unpaid invoice does not deduct stock or authorize releasing goods; its bill page can record full payment later.
-7. Print the bill or save it as PDF. It includes logo, address/phone, item quantities/prices, identifiers, warranty snapshots, payment status and signature spaces.
+4. **Receive** quantities with unit purchase cost and supplier bill reference. Serialized stock has one row per device: IMEI for phones (serial for other serialized devices), OS version and optional battery health. Warranty is selected only when selling.
+5. Open **QR stickers** for a variant or **All available device stickers**, then print or download the A4 PDF. Use a keyboard-style **2D QR scanner**; scanning followed by Enter adds the exact device in **Billing**. See [device entry and sticker guide](docs/device-stickers.md).
+6. Save a paid bill only after checking the actual cash/card/transfer. Only bank transfers require a trace reference. An unpaid invoice does not deduct stock or authorize releasing goods; its bill page can record full payment later.
+7. Use **Download clean PDF** for a bill without browser URLs, or disable browser Headers and footers before printing. It includes logo, address/phone, item quantities/prices, identifiers, warranty snapshots, payment status and signature spaces.
 8. Customer website requests appear in **Orders**. Receipt files are private downloads. Create/link the correct paid bill before acceptance, preparation or delivery.
 9. **Money & salaries** records employees, monthly salary payments and expenses, with daily/weekly/monthly/yearly/all-time summaries in Asia/Colombo. Salary records are payment tracking, not a payroll/tax engine.
 
@@ -79,3 +79,20 @@ This implements the inventory/billing/customer-request/owner-management incremen
 Before live business use, supply the phone number, verify actual products and policies, test the real scanner/printer, enable HTTPS, arrange encrypted backups and restore drills, and complete the offline-authority pilot if distributed installation is required. Receipt content is type/size/signature checked and served as an attachment; malware scanning is a remaining launch requirement. Private receipts are currently stored in PostgreSQL and covered by database backups; S3 storage remains a future migration.
 
 Read [backend implementation and limits](docs/backend-implementation.md), [architecture](docs/architecture/README.md), [verification](docs/backend-verification.md) and [security](docs/frontend-security.md). The existing local Git history and current files were secret-scanned. No deployment, new commits, pushes, hosted CI results or branch-rule enforcement is claimed.
+
+## Agreed sale prices and product options
+
+In Billing, change **Agreed unit price (LKR)** on the bill line to the amount agreed with that customer. The discount is shown against the catalogue price and printed on the receipt. Saving the bill does not change the product's normal selling price. Scan and quantity controls retain their previous behaviour.
+
+To offer one model in several colours/storage sizes:
+
+1. Add or edit the first product in Inventory. Set **Model / product group** to, for example, iPhone 14, then enter its **Colour** and **Storage**, e.g. Blue / 128 GB. Save it.
+2. Use **Add option** on that grouped row for another colour/storage combination. The model details are prefilled; colour and storage are blank for the new option. Each option has its own selling price, barcode, costed receiving and quantities.
+3. Receive stock and publish each available option. The website shows one card per model per shop and a colour/storage picker on its product page. Selecting an option changes its price, stock, photo and cart ID.
+4. Existing ungrouped items are preserved. To combine existing listings, edit them to use the same model group and their respective colour/storage values. Duplicate combinations in the same shop/condition are rejected.
+
+Workers use the same `/staff` sign-in page. Owner/admin creates an account in **Team**, selects role **Worker**, assigns its shop and supplies the initial password privately. The worker then signs in using that account; billing and permitted order operations appear automatically, while acquisition costs and management controls stay protected.
+
+## Phone model suggestions
+
+**Inventory → Add product** now includes Apple, Samsung and Xiaomi/Redmi model suggestions with model-specific storage choices. Select a model to fill name/brand/group/category, then enter its real storage, colour, price and stock yourself. Missing models or capacities can always be typed manually. See the [phone suggestions guide and manufacturer references](docs/phone-presets.md).
