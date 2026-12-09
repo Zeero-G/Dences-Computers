@@ -17,7 +17,7 @@ jobs:
       DATABASE_URL: postgresql://dences:dences-ci-only-password@127.0.0.1:55432/dences_test
     services:
       postgres:
-        image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+        image: postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
         env:
           POSTGRES_USER: dences
           POSTGRES_PASSWORD: dences-ci-only-password

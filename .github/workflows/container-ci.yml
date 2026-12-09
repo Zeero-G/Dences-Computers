@@ -35,7 +35,7 @@ jobs:
           docker compose -f compose.yaml -f compose.dev.yaml config --quiet
       - name: Build runtime, builder and development images
         run: |
-          docker compose build frontend migrate
+          docker compose build database frontend migrate
           docker build --file frontend/Dockerfile --target builder --tag dences-builder:local .
           docker build --file frontend/Dockerfile.dev --tag dences-development:local .
       - name: Verify hardened runtime and clean routes

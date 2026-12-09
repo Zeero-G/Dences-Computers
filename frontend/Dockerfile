@@ -1,25 +1,36 @@
-FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS dependencies
+FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS secure-base
+COPY infra/docker/prepare-node.sh /tmp/prepare-node.sh
+RUN bash /tmp/prepare-node.sh && rm /tmp/prepare-node.sh
+
+FROM secure-base AS dependencies
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY backend/package.json backend/package-lock.json ./backend/
 COPY frontend/package.json frontend/package-lock.json ./frontend/
-RUN npm --prefix backend ci && npm --prefix frontend ci
+COPY scripts/container-locks.mjs ./scripts/container-locks.mjs
+RUN node scripts/container-locks.mjs prepare backend && node scripts/container-locks.mjs prepare frontend \
+ && pnpm --dir backend import --config.auto-install-peers=false \
+ && pnpm --dir backend install --frozen-lockfile --ignore-scripts --config.node-linker=hoisted --config.auto-install-peers=false \
+ && node scripts/container-locks.mjs verify backend \
+ && pnpm --dir frontend import --config.auto-install-peers=false \
+ && pnpm --dir frontend install --frozen-lockfile --ignore-scripts --config.node-linker=hoisted --config.auto-install-peers=false \
+ && node scripts/container-locks.mjs verify frontend
 
 FROM dependencies AS builder
 COPY backend ./backend
 COPY frontend ./frontend
-RUN npm --prefix backend run generate && npm --prefix frontend run build
+RUN pnpm --dir backend run generate && pnpm --dir frontend run build
 
 FROM dependencies AS development
 COPY backend ./backend
 COPY frontend ./frontend
-RUN npm --prefix backend run generate && mkdir -p /app/frontend/.next && chown -R node:node /app
+RUN pnpm --dir backend run generate && mkdir -p /app/frontend/.next && chown -R node:node /app
 USER node
 WORKDIR /app/frontend
 EXPOSE 3000
-CMD ["npm", "run", "dev"]
+CMD ["node", "node_modules/next/dist/bin/next", "dev", "--hostname", "0.0.0.0"]
 
-FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS migrator
+FROM secure-base AS migrator
 WORKDIR /app/backend
 COPY --from=dependencies /app/backend/node_modules ./node_modules
 COPY backend/package.json ./package.json
@@ -28,7 +39,7 @@ COPY backend/prisma/migrations ./prisma/migrations
 USER node
 CMD ["node_modules/.bin/tsx", "scripts/migrate.ts"]
 
-FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS runtime
+FROM secure-base AS runtime
 WORKDIR /app
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 NEXT_TELEMETRY_DISABLED=1
 COPY --from=builder --chown=node:node /app/frontend/.next/standalone ./
