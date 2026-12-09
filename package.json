@@ -7,20 +7,25 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "setup": "npm --prefix frontend ci",
-    "dev": "npm --prefix frontend run dev",
-    "start": "npm --prefix frontend start",
-    "build": "npm --prefix frontend run build",
-    "typecheck": "npm --prefix frontend run typecheck",
+    "setup": "npm --prefix backend ci && npm --prefix frontend ci && npm --prefix backend run generate",
+    "dev": "node scripts/run-web.mjs dev",
+    "start": "node scripts/run-web.mjs start",
+    "build": "npm --prefix backend run generate && npm --prefix frontend run build",
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
     "format:check": "npm --prefix frontend run format:check",
-    "test": "npm --prefix frontend test && node --test tests/*.test.mjs",
-    "audit:security": "npm --prefix frontend run audit:security",
+    "test": "npm --prefix frontend test && node --test tests/advisory-db.test.mjs",
+    "audit:security": "npm --prefix frontend run audit:security && npm --prefix backend run audit:security",
     "security:secrets": "bash scripts/scan-secrets.sh",
     "docker:build": "docker compose build frontend",
     "docker:up": "docker compose up -d --build --wait frontend",
     "docker:down": "docker compose down",
-    "docker:dev": "docker compose -f compose.dev.yaml up --build",
+    "docker:dev": "docker compose -f compose.yaml -f compose.dev.yaml up --build",
     "network": "node scripts/network-info.mjs",
-    "security:containers": "bash scripts/scan-containers.sh"
+    "security:containers": "bash scripts/scan-containers.sh",
+    "local:setup": "node scripts/setup-local.mjs",
+    "db:generate": "npm --prefix backend run generate",
+    "db:migrate": "npm --prefix backend run migrate",
+    "db:bootstrap": "npm --prefix backend run bootstrap",
+    "test:backend": "npm --prefix backend test"
   }
 }

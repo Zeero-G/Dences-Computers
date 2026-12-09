@@ -1,17 +1,12 @@
 import type { Metadata } from "next";
 import { StoreProvider } from "@/components/store-provider";
-import {
-  SiteHeader,
-  SiteFooter,
-  Toast,
-  MobileNavigation,
-} from "@/components/layout";
+import { SiteChrome } from "@/components/site-chrome";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Dences — Computers & Mobile", template: "%s | Dences" },
   description:
-    "Explore phones, laptops and accessories at Dences Computers & Mobile. Frontend demonstration catalogue.",
+    "Explore phones, laptops and accessories at Dences Computers & Mobile. Browse our catalogue and request a quotation.",
   robots: { index: false, follow: false },
 };
 export default function RootLayout({
@@ -24,11 +19,7 @@ export default function RootLayout({
           Skip to content
         </a>
         <StoreProvider>
-          <SiteHeader />
-          <main id="main-content">{children}</main>
-          <SiteFooter />
-          <Toast />
-          <MobileNavigation />
+          <SiteChrome>{children}</SiteChrome>
         </StoreProvider>
       </body>
     </html>

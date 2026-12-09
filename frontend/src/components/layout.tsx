@@ -83,10 +83,6 @@ export function SiteHeader() {
   }
   return (
     <>
-      <div className="preview-banner">
-        Frontend preview <span>·</span> Sample products & prices. Orders are not
-        sent.
-      </div>
       <header className="site-header">
         <div className="container header-main">
           <Brand />
@@ -222,6 +218,7 @@ export function SiteFooter() {
             <Link href="/contact">Contact the shops</Link>
             <Link href="/cart">Your shopping cart</Link>
             <Link href="/contact#questions">Ordering & payment</Link>
+            <Link href="/staff">Staff sign in</Link>
           </div>
           <div className="footer-note">
             <p>
@@ -238,7 +235,7 @@ export function SiteFooter() {
         </div>
         <div className="footer-bottom">
           <span>© {new Date().getFullYear()} Dences Computers & Mobile</span>
-          <span>Demo catalogue · Availability confirmed by the shop</span>
+          <span>Availability confirmed by the shop</span>
           <a href="#top">Back to top ↑</a>
         </div>
       </div>

@@ -24,7 +24,7 @@ rm "$scanner_dir/scanner.tar.gz"
 "$scanner_dir/trivy" image --cache-dir "$scanner_dir/cache" --no-progress --download-db-only
 node scripts/check-advisory-db.mjs "$scanner_dir/cache/db"
 if [ "$#" -eq 0 ]; then
-  set -- dences-frontend:local dences-builder:local dences-development:local
+  set -- dences-frontend:local dences-builder:local dences-development:local dences-migrator:local postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
 fi
 for image in "$@"; do
   node scripts/check-advisory-db.mjs "$scanner_dir/cache/db"

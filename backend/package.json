@@ -1,0 +1,38 @@
+{
+  "name": "dences-business",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "generate": "prisma generate --config prisma7.config.ts",
+    "migrate": "tsx scripts/migrate.ts",
+    "bootstrap": "tsx scripts/bootstrap.ts",
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "audit:security": "npm audit --audit-level=high"
+  },
+  "dependencies": {
+    "@prisma/client": "7.10.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "better-auth": "1.7.30",
+    "@better-auth/prisma-adapter": "1.7.30",
+    "pg": "8.23.1",
+    "zod": "4.6.7",
+    "bwip-js": "4.11.4"
+  },
+  "devDependencies": {
+    "prisma": "7.10.1",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.0.0"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.1"
+    }
+  }
+}

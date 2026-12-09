@@ -8,3 +8,7 @@ out/
 .impeccable/review/
 .taste-skill/inspect/
 test-results/
+
+backend/src/generated/
+.local/
+*.local.txt

@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Search, SlidersHorizontal, X, ArrowRight, Heart } from "lucide-react";
-import { products } from "@/lib/products";
 import { ProductCard } from "./product-card";
 import { useStore } from "./store-provider";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -10,14 +9,19 @@ import { useRouter, useSearchParams } from "next/navigation";
 export function Catalogue({ savedOnly = false }: { savedOnly?: boolean }) {
   const params = useSearchParams();
   const router = useRouter();
-  const { saved } = useStore();
+  const { saved, products, loading, error, reload } = useStore();
   const initialQuery = params.get("q") ?? "";
   const [query, setQuery] = useState(initialQuery);
   const category = params.get("category") ?? "All products";
   const condition = params.get("condition") ?? "All";
   const [brand, setBrand] = useState("All brands");
   const [sort, setSort] = useState("featured");
-  const [maxPrice, setMaxPrice] = useState(500000);
+  const [priceLimit, setMaxPrice] = useState<number | null>(null);
+  const ceiling = Math.max(
+    500000,
+    ...products.map((p) => Math.ceil(p.price / 5000) * 5000),
+  );
+  const maxPrice = priceLimit ?? ceiling;
   const [filtersOpen, setFiltersOpen] = useState(false);
   useEffect(() => {
     setQuery(initialQuery);
@@ -52,18 +56,28 @@ export function Catalogue({ savedOnly = false }: { savedOnly?: boolean }) {
         : sort === "name"
           ? data.sort((a, b) => a.name.localeCompare(b.name))
           : data;
-  }, [savedOnly, saved, category, condition, brand, maxPrice, query, sort]);
+  }, [
+    products,
+    savedOnly,
+    saved,
+    category,
+    condition,
+    brand,
+    maxPrice,
+    query,
+    sort,
+  ]);
   function reset() {
     setQuery("");
     router.replace(savedOnly ? "/saved" : "/shop", { scroll: false });
     setBrand("All brands");
-    setMaxPrice(500000);
+    setMaxPrice(null);
   }
   const active =
     category !== "All products" ||
     condition !== "All" ||
     brand !== "All brands" ||
-    maxPrice < 500000 ||
+    maxPrice < ceiling ||
     !!query;
   return (
     <div className="container catalogue-page">
@@ -194,15 +208,15 @@ export function Catalogue({ savedOnly = false }: { savedOnly?: boolean }) {
             <input
               className="price-range"
               type="range"
-              min="10000"
-              max="500000"
+              min="0"
+              max={ceiling}
               step="5000"
               value={maxPrice}
               onChange={(e) => setMaxPrice(Number(e.target.value))}
               aria-label="Maximum price in LKR"
             />
             <div className="range-label">
-              <span>LKR 10,000</span>
+              <span>LKR 0</span>
               <strong>LKR {maxPrice.toLocaleString("en-LK")}</strong>
             </div>
           </fieldset>
@@ -272,8 +286,14 @@ export function Catalogue({ savedOnly = false }: { savedOnly?: boolean }) {
             </div>
           )}
           <p className="sample-caption">
-            Demo catalogue. Specifications and LKR prices are illustrative.
-            Confirm the exact item with the shop.
+            {loading
+              ? "Loading products…"
+              : error || "Stock is confirmed when the shop accepts your order."}
+            {error && (
+              <button className="text-link" onClick={reload}>
+                Try again
+              </button>
+            )}
           </p>
         </section>
       </div>

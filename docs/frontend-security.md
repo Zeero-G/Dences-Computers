@@ -1,37 +1,35 @@
-# Frontend security and CI handoff
+# Application security and CI
 
-Prepared for the frontend-only phase using the requested Secure Project CI and Secure Dependencies skills.
+Updated 9 December 2026 for the connected frontend/backend increment.
 
-## Configured locally
+## Runtime controls
 
-- Locked npm tree in `frontend/`, Node 24 runtime declaration, formatting/type/build checks, cart/receipt validation and exported-server HTTP tests.
-- GitHub Actions quality, dependency audit and secret-scanning jobs, with a stable aggregate `Required frontend checks` rejecting every prerequisite result other than success.
-- PR jobs have read-only repository permission, checkout credential persistence disabled, no production secrets and no deployment.
-- Daily advisory audits and weekly scoped npm/Action/Docker update proposals once the repository is hosted and workflows enabled.
-- Actions pinned to verified official tag commit revisions: checkout v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1`, setup-node v7.1.0 `949feb2413d6458794dcd2491c4babbbce0c15c1`.
-- Gitleaks v8.30.1 Linux x64 archive checksum verified from the official release checksum file: `551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb`. Tool updates require checking the corresponding new archive/checksum. Scanner failures stop the job.
-- Secret scanning uses redacted results for history and current files. Only generated output, installed packages and screenshot directories are excluded; source and docs remain in scope.
-- npm audit covers runtime and development/build dependencies and fails at High/Critical; advisory/network failures are failures. No suppressions or forced fixes.
-- Browser cart data is parsed defensively. No private receipts/contact data is written to persistent browser storage. UI file checks are convenience only; backend upload validation is still required in the future.
+Better Auth handles password hashing and HTTP-only sessions. Public signup is disabled. Staff are created through an authorized service or one-time bootstrap. Business APIs re-read current roles/disabled state rather than trusting UI flags. Workers are shop-scoped; product/stock/cost/label/finance operations require owner/admin; admin alone may create owner/admin accounts or read technical audit activity. Disabled users lose sessions. Password changes can revoke other sessions.
 
-## Execution evidence
+Business mutations require an explicit allowed Origin, bounded bodies and validated inputs. Authentication has database rate limits; public enquiries have a shared per-installation limit unless a trusted proxy supplies client identity. Never trust arbitrary forwarded headers. Production needs HTTPS and configured canonical/extra origins; development LAN access is explicitly enumerated. Next responses retain anti-framing, nosniff and referrer headers.
 
-The initial resolved dependency audit reported zero known vulnerabilities. The initial redacted current-file secret scan found no leaks. There is no initialized Git repository/history in this workspace, so a local history scan could not run. Record final build/check evidence in the handoff; do not confuse these local checks with hosted CI results.
+Only cart/saved IDs and quantities persist in browser storage. Customer/evidence data is server-side. Public/worker responses exclude acquisition costs/profit; tests call the real HTTP endpoints to verify that. Evidence is size/type/signature checked, protected by role/shop checks, audited on download and forced to attachment with nosniff. It is not a payment verification service. Add malware scanning, retention/access review and HTTPS before external launch. Database backups include private evidence and must be encrypted/restricted.
 
-## Before production
+Transactions use serializable isolation, conditional stock decrements, unique operation IDs and retry comparison. Unpaid invoices do not allocate stock; payment updates bill/stock/movements/audit/outbox atomically. SQL checks reject negative stock/cost and invalid quantities. Tests cover overselling and rollback rather than just successful requests.
 
-1. Initialize/connect the intended repository and default branch. No commits or pushes have been made by this task.
-2. Run CI on the actual pull request/release revision; make `Required frontend checks` and `Required container checks` required in branch rules, with up-to-date branch/merge-queue policy and controlled bypass. PRs validate GitHub's test-merge revision; push validates the pushed revision and merge_group validates its queue revision. Workflow files do not enforce repository settings.
-3. Protect any future deployment environment and validate the exact release revision/artifact before deployment. No deployment job is supplied for this local preview.
-4. Run the prepared container workflow: build runtime, builder and development targets, exercise hardened runtime/health/routes, then scan all three images. Dockerfiles/configurations are prepared but local image execution is blocked by daemon permissions. This is not a clean container audit result.
-5. For the later backend, implement authenticated/authorized order access, rate limits, CSRF protection as applicable, content/type/size and malware validation of private evidence, server-side price/stock checks, and audit trails. A frontend preview cannot enforce these controls.
-6. Choose a production host and configure HTTPS, appropriate CSP and headers. Test policies against Next-generated scripts rather than copying an unverified CSP that breaks rendering.
-7. Verify the actual configured update-bot behavior and scanner pins. The initial workflow schedules do not prove monitoring is running.
+## Dependencies
 
-## Container supply chain
+Both `frontend/package-lock.json` and `backend/package-lock.json` are independent audit roots. Root setup performs real clean installs and generates the ORM client. Both runtime and dev/build tools are scanned. No forced audit fixes or advisory suppressions are supplied.
 
-The Node 24 bookworm-slim digest is pinned in both Dockerfiles. Trivy v0.76.2 Linux x64 uses upstream SHA256 `bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf`. Pins were checked against official registry/release metadata on 9 November 2026. See the [upstream checksums](https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_checksums.txt), [database options](https://trivy.dev/docs/latest/configuration/db/) and [image command](https://trivy.dev/docs/latest/references/configuration/cli/trivy_image/).
+Prisma 7.10.1 is intentionally used with the supported Better Auth adapter. Its config tree required a narrow Effect 3.22.1 override for [GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw), retaining the same major API family. Remove this override after the parent resolves a compatible patched Effect. tsx 4.23.15 resolves a patched esbuild above the affected range in [GHSA-g7r4-m6w7-qqqr](https://github.com/advisories/GHSA-g7r4-m6w7-qqqr). Generate/build/migration/tests exercise these tools. No Prisma 8 release candidate was installed.
 
-The scanner uses a fresh temporary advisory database, rejects unsupported schema, missing/empty data, future timestamps, age over 48 hours or an expired NextUpdate, and includes unfixed High/Critical vulnerabilities. Tests exercise these failure conditions. No cross-run advisory cache, secret-bearing refresh job or scan suppression is supplied. Hosted runners and live registry/advisory inputs still move; pins do not make the entire pipeline reproducible.
+## CI configuration
 
-Run `npm run security:containers` only after building all three documented image tags. Scanner binaries use verified archive checksums; updating them requires upstream verification. Full [container commands](../infra/docker/README.md) cover prerequisites and the current execution limit.
+- Stable `Required frontend checks` aggregates quality, both-root dependency audits and redacted secret scanning, rejecting all prerequisite outcomes except success.
+- Quality uses isolated PostgreSQL 18, both lockfiles, type/format/build checks, frontend tests, migrations and actual PostgreSQL/HTTP backend tests. CI credentials are disposable fixtures, never production secrets.
+- Stable `Required container checks` rejects unsuccessful container validation, including builder/runtime/development/migrator/database scans. No unfixed High/Critical findings are suppressed.
+- PR, push, merge queue, manual and scheduled validation are prepared. Tokens are read-only; checkout does not persist credentials. No deployment or publication job exists.
+- Actions retain verified full SHAs for checkout v7.0.1 and setup-node v7.1.0. Node 24 and PostgreSQL 18 official image digests were checked on 9 December 2026. Dependabot covers both npm roots, Actions and Dockerfiles. Scanner script pins require manual upstream checksum review.
+- Gitleaks archive is checksum pinned and scans history/current files with redacted output. Generated dependency/build/ORM files, screenshots and private `.local/` development database files are excluded; application source/config/docs remain in scope. The current checkout now has one existing commit; the final scan checked that local history and current files without leaks. Remote-only history was not fetched or verified.
+- Trivy uses a fresh per-run database and validates schema/nonempty data, <=48-hour age, no future timestamp and unexpired NextUpdate. Missing/download/advisory/scan errors fail. Fixture tests exercise invalid advisory conditions.
+
+## Enforcement and rollout
+
+Prepared workflows are not hosted results or branch rules. Run the actual revision in the intended repository and require both stable aggregate checks. Keep merge/queue policy and bypass controls appropriate to that repository. Protected releases must validate exact revision/artifact/freshness before using deployment credentials; no release is performed here.
+
+Docker build/run/image audits remain unverified locally because this account cannot access the daemon. See [container instructions](../infra/docker/README.md) and the [current verification record](backend-verification.md). Local tests and npm audits do not substitute for image scans, restore/recovery drills, physical printing or production deployment.

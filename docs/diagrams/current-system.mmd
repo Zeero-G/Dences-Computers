@@ -1,6 +1,10 @@
 flowchart LR
-  customer["Customer browser on phone or PC"] -->|"GET pages and assets"| preview["Static frontend server on port 3000"]
-  preview --> exportFiles["Next.js exported pages and bundled demo products"]
-  customer --> browserState["Local cart and saved items"]
-  customer --> ephemeral["Temporary contact and receipt selection"]
-  customer --> documents["Preview text download or print"]
+  customer["Customer browser"] --> web["Next.js web and API server"]
+  worker["Worker billing and orders"] --> web
+  owner["Owner inventory and money"] --> web
+  admin["Admin accounts and activity"] --> web
+  web --> auth["Better Auth and role or shop policy"]
+  auth --> modules["TypeScript business modules"]
+  modules --> db[("PostgreSQL business data and private evidence")]
+  modules --> outbox["Durable events awaiting future synchronization"]
+  web --> printing["Bill PDF or printer and Code 128 labels"]

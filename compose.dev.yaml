@@ -1,23 +1,29 @@
-name: dences-dev
+# Development override: docker compose -f compose.yaml -f compose.dev.yaml up --build
 services:
   frontend:
-    image: dences-frontend:dev
+    image: dences-development:local
     build:
-      context: ./frontend
-      dockerfile: Dockerfile.dev
-    ports:
-      - "${FRONTEND_BIND_ADDRESS:-0.0.0.0}:${FRONTEND_PORT:-3000}:3000"
+      context: .
+      dockerfile: frontend/Dockerfile.dev
+      target: development
     environment:
+      NODE_ENV: development
       NEXT_TELEMETRY_DISABLED: "1"
+    read_only: false
     volumes:
-      - ./frontend:/app
-      - frontend_node_modules:/app/node_modules
-      - frontend_next:/app/.next
-    init: true
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-volumes:
-  frontend_node_modules:
-  frontend_next:
+      - ./frontend/src:/app/frontend/src
+      - ./frontend/public:/app/frontend/public
+      - ./backend/src/lib:/app/backend/src/lib
+      - ./backend/src/modules:/app/backend/src/modules
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/business/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      start_period: 30s
+      timeout: 5s
+      retries: 3

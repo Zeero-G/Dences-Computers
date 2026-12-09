@@ -1,0 +1,335 @@
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { once } from "node:events";
+import { randomBytes, randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { database } from "../src/lib/db.ts";
+import { createStaff } from "../src/modules/business.ts";
+if (
+  !process.env.DATABASE_URL ||
+  !new URL(process.env.DATABASE_URL).pathname.endsWith("_test")
+)
+  throw new Error("HTTP tests require DATABASE_URL ending in _test");
+const db = database();
+let server: ReturnType<typeof spawn> | undefined;
+after(async () => {
+  if (server) {
+    server.kill("SIGTERM");
+    await once(server, "exit");
+  }
+  await db.$disconnect();
+});
+test("real HTTP auth, authorization, catalogue, images, billing and receipt boundaries", async () => {
+  await db.rateLimit.deleteMany();
+  const probe = createServer();
+  probe.listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const port = (probe.address() as { port: number }).port;
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  const base = `http://127.0.0.1:${port}`,
+    suffix = randomUUID().slice(0, 8),
+    shopId = `http-${suffix}`;
+  await db.shop.create({
+    data: {
+      id: shopId,
+      name: "HTTP test shop",
+      address: "Test address",
+      phone: "",
+    },
+  });
+  const password = randomBytes(24).toString("hex");
+  const admin = await createStaff(
+    { id: "test-bootstrap", role: "admin", shopId: null },
+    {
+      name: "HTTP admin",
+      email: `admin-${suffix}@example.test`,
+      password,
+      role: "admin",
+      shopId: null,
+    },
+  );
+  const worker = await createStaff(
+    { id: admin.id, role: "admin", shopId: null },
+    {
+      name: "HTTP worker",
+      email: `worker-${suffix}@example.test`,
+      password,
+      role: "worker",
+      shopId,
+    },
+  );
+  let logs = "";
+  server = spawn(
+    process.execPath,
+    [
+      fileURLToPath(
+        new URL(
+          "../../frontend/.next/standalone/frontend/server.js",
+          import.meta.url,
+        ),
+      ),
+    ],
+    {
+      cwd: fileURLToPath(new URL("../../frontend/", import.meta.url)),
+      env: {
+        ...process.env,
+        PORT: String(port),
+        HOSTNAME: "127.0.0.1",
+        BETTER_AUTH_URL: base,
+        BETTER_AUTH_SECRET: randomBytes(40).toString("hex"),
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  server.stdout?.on("data", (c) => {
+    logs += c;
+  });
+  server.stderr?.on("data", (c) => {
+    logs += c;
+  });
+  let ready = false;
+  for (let i = 0; i < 80; i++) {
+    try {
+      if ((await fetch(base + "/staff")).ok) {
+        ready = true;
+        break;
+      }
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.ok(ready, `Next server startup failed: ${logs.slice(-1000)}`);
+  const call = (
+    path: string,
+    method = "GET",
+    body?: unknown,
+    cookie = "",
+    origin = base,
+  ) =>
+    fetch(`${base}/api/business/${path}`, {
+      method,
+      headers: {
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...(cookie ? { cookie } : {}),
+        ...(method !== "GET" ? { origin } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  assert.equal((await call("inventory?shop=" + shopId)).status, 401);
+  assert.equal(
+    (await call("products", "POST", {}, "", "https://other.example")).status,
+    403,
+  );
+  const signIn = async (email: string) => {
+    const r = await fetch(base + "/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", origin: base },
+      body: JSON.stringify({ email, password }),
+    });
+    assert.equal(r.status, 200, await r.clone().text());
+    return r.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+  };
+  const adminCookie = await signIn(admin.email),
+    workerCookie = await signIn(worker.email);
+  assert.equal((await call("products", "POST", {}, workerCookie)).status, 403);
+  assert.equal(
+    (await call("finances?shop=" + shopId, "GET", undefined, workerCookie))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await call("staff", "GET", undefined, workerCookie)).status,
+    403,
+  );
+  const signUp = await fetch(base + "/api/auth/sign-up/email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", origin: base },
+    body: JSON.stringify({
+      email: `attacker-${suffix}@example.test`,
+      name: "Unauthorized",
+      password,
+      role: "admin",
+    }),
+  });
+  assert.notEqual(signUp.status, 200);
+  const productResponse = await call(
+    "products",
+    "POST",
+    {
+      shopId,
+      name: "HTTP item",
+      brand: "Test",
+      category: "Accessories",
+      condition: "New",
+      serialized: false,
+      sellingPrice: 100050,
+      lowStock: 1,
+      published: true,
+      summary: "HTTP fixture",
+      color: "",
+      warranty: "No warranty",
+    },
+    adminCookie,
+  );
+  assert.equal(
+    productResponse.status,
+    201,
+    await productResponse.clone().text(),
+  );
+  const p = await productResponse.json();
+  assert.equal(
+    (
+      await call(
+        "stock",
+        "POST",
+        {
+          productId: p.id,
+          quantity: 3,
+          unitCost: 20000,
+          operationId: randomUUID(),
+          supplier: "",
+          reference: "",
+        },
+        adminCookie,
+      )
+    ).status,
+    201,
+  );
+  const publicItems = await (await call("catalogue")).json();
+  const publicItem = publicItems.find((i: { id: string }) => i.id === p.id);
+  assert.equal(publicItem.available, 3);
+  assert.equal("lots" in publicItem, false);
+  assert.equal("cost" in publicItem, false);
+  const staffInventory = await (
+    await call("inventory?shop=" + shopId, "GET", undefined, workerCookie)
+  ).json();
+  const staffItem = staffInventory.find((i: { id: string }) => i.id === p.id);
+  assert.equal("lots" in staffItem, false);
+  assert.equal("stockValue" in staffItem, false);
+  assert.equal(
+    (await call("barcodes/" + p.barcode, "GET", undefined, workerCookie))
+      .status,
+    403,
+  );
+  const barcode = await call(
+    "barcodes/" + p.barcode,
+    "GET",
+    undefined,
+    adminCookie,
+  );
+  assert.equal(barcode.status, 200);
+  assert.match(await barcode.text(), /<svg/);
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/0JYAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const image = await fetch(`${base}/api/business/images/${p.id}`, {
+    method: "POST",
+    headers: { cookie: adminCookie, origin: base, "Content-Type": "image/png" },
+    body: png,
+  });
+  assert.equal(image.status, 200, await image.clone().text());
+  assert.equal(
+    (await call(`images/${p.id}`)).headers.get("content-type"),
+    "image/png",
+  );
+  const sale = await call(
+    "sales",
+    "POST",
+    {
+      shopId,
+      operationId: randomUUID(),
+      paid: true,
+      method: "CASH",
+      lines: [{ barcode: p.barcode, quantity: 1 }],
+    },
+    workerCookie,
+  );
+  assert.equal(sale.status, 201, await sale.clone().text());
+  const bill = await sale.json();
+  assert.equal("cost" in bill, false);
+  assert.equal(bill.status, "PAID");
+  const page = await fetch(base + `/staff/bills/${bill.id}`);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("x-frame-options"), "DENY");
+  const form = new FormData();
+  form.set(
+    "payload",
+    JSON.stringify({
+      operationId: randomUUID(),
+      kind: "order",
+      name: "HTTP customer",
+      phone: "0771234567",
+      delivery: "Shop pickup",
+      lines: [{ id: p.id, quantity: 1 }],
+    }),
+  );
+  form.set(
+    "receipt",
+    new Blob(["%PDF-1.7\ntest receipt"], { type: "application/pdf" }),
+    "receipt.pdf",
+  );
+  const request = await fetch(base + "/api/business/requests", {
+    method: "POST",
+    headers: { origin: base },
+    body: form,
+  });
+  assert.equal(request.status, 201, await request.clone().text());
+  const req = await request.json();
+  assert.equal((await call(`evidence/${req.id}`)).status, 401);
+  const evidence = await call(
+    `evidence/${req.id}`,
+    "GET",
+    undefined,
+    workerCookie,
+  );
+  assert.equal(evidence.status, 200);
+  assert.equal(
+    evidence.headers.get("content-type"),
+    "application/octet-stream",
+  );
+  assert.match(
+    evidence.headers.get("content-disposition") ?? "",
+    /^attachment/,
+  );
+  const disabled = await call(
+    `staff/${worker.id}`,
+    "PATCH",
+    { disabled: true },
+    adminCookie,
+  );
+  assert.equal(disabled.status, 200);
+  assert.equal(
+    (await call("session", "GET", undefined, workerCookie)).status,
+    401,
+  );
+  assert.equal((await call("health")).status, 200);
+  const attempts = [];
+  for (let i = 0; i < 6; i++)
+    attempts.push(
+      (
+        await fetch(base + "/api/auth/sign-in/email", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            origin: base,
+            "x-forwarded-for": `192.0.2.${i + 1}`,
+          },
+          body: JSON.stringify({
+            email: admin.email,
+            password: "incorrect-test-password",
+          }),
+        })
+      ).status,
+    );
+  assert.ok(
+    attempts.includes(429),
+    "Auth rate limit must not be bypassed by untrusted forwarding headers",
+  );
+  assert.ok((await db.rateLimit.count()) > 0);
+});

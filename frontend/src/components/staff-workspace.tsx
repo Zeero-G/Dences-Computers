@@ -1,0 +1,1703 @@
+"use client";
+import { operationId } from "@/lib/operation-id";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Barcode,
+  Boxes,
+  ClipboardList,
+  LogOut,
+  ReceiptText,
+  Settings,
+  Users,
+  Wallet,
+  Plus,
+  Printer,
+  Search,
+  Trash2,
+  ShieldCheck,
+} from "lucide-react";
+import {
+  staffApi,
+  asMinor,
+  cash,
+  type StaffUser,
+  type Shop,
+  type Item,
+} from "@/lib/staff-api";
+
+type Bill = {
+  id: string;
+  number: string;
+  status: string;
+  customer: string;
+  total: number;
+  createdAt: string;
+};
+type RequestRow = {
+  id: string;
+  number: string;
+  kind: string;
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+  message: string;
+  status: string;
+  saleId: string | null;
+  paymentReference: string;
+  evidenceType: string | null;
+  lines: {
+    productId: string;
+    name: string;
+    quantity: number;
+    unitPrice: number;
+    shopId: string;
+  }[];
+};
+type Finances = {
+  revenue: number;
+  cost: number;
+  grossProfit: number;
+  expenseTotal: number;
+  salaryTotal: number;
+  netProfit: number;
+  paidBills: number;
+  employees: { id: string; name: string; monthlySalary: number }[];
+  payments: {
+    id: string;
+    period: string;
+    amount: number;
+    employee: { name: string };
+    createdAt: string;
+  }[];
+  expenses: { id: string; title: string; amount: number; createdAt: string }[];
+};
+const blankProduct = {
+  name: "",
+  brand: "",
+  category: "Accessories",
+  condition: "New",
+  serialized: false,
+  sellingPrice: 0,
+  lowStock: 3,
+  published: false,
+  image: "placeholder.svg",
+  summary: "",
+  color: "",
+  warranty: "No warranty",
+  specs: [],
+};
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="staff-field">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+function Empty({ children }: { children: ReactNode }) {
+  return <div className="staff-empty">{children}</div>;
+}
+function idempotent(
+  ref: { current: { signature: string; id: string } },
+  payload: unknown,
+) {
+  const signature = JSON.stringify(payload);
+  if (ref.current.signature !== signature)
+    ref.current = { signature, id: operationId() };
+  return { ...(payload as object), operationId: ref.current.id };
+}
+export function StaffWorkspace() {
+  const [user, setUser] = useState<StaffUser | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [shopId, setShopId] = useState("");
+  const [tab, setTab] = useState("Billing");
+  const [period, setPeriod] = useState("month");
+  const [items, setItems] = useState<Item[]>([]);
+  const [bills, setBills] = useState<Bill[]>([]);
+  const [requests, setRequests] = useState<RequestRow[]>([]);
+  const [finance, setFinance] = useState<Finances | null>(null);
+  const [team, setTeam] = useState<StaffUser[]>([]);
+  const [audit, setAudit] = useState<
+    { id: string; action: string; actorId: string; createdAt: string }[]
+  >([]);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [edit, setEdit] = useState<Item | null>(null);
+  const [productOpen, setProductOpen] = useState(false);
+  const [receive, setReceive] = useState<Item | null>(null);
+  const [basket, setBasket] = useState<
+    {
+      barcode: string;
+      name: string;
+      quantity: number;
+      price: number;
+      serialized: boolean;
+    }[]
+  >([]);
+  const [scan, setScan] = useState("");
+  const [lastBill, setLastBill] = useState<Bill | null>(null);
+  const billOperation = useRef({ signature: "", id: "" });
+  const stockOperation = useRef({ signature: "", id: "" });
+  const financeOperation = useRef({ signature: "", id: "" });
+  const canManage = user?.role === "owner" || user?.role === "admin";
+  useEffect(() => {
+    staffApi("session")
+      .then(setUser)
+      .catch(() => setUser(null))
+      .finally(() => setChecking(false));
+  }, []);
+  useEffect(() => {
+    if (user)
+      staffApi("shops")
+        .then((data: Shop[]) => {
+          setShops(data);
+          setShopId((current) => current || data[0]?.id || "");
+        })
+        .catch((e) => setError(e.message));
+  }, [user, revision]);
+  useEffect(() => {
+    if (!user || !shopId) return;
+    let alive = true;
+    setLoading(true);
+    setError("");
+    const suffix = `?shop=${encodeURIComponent(shopId)}`;
+    Promise.all([
+      staffApi("inventory" + suffix),
+      staffApi("sales" + suffix),
+      staffApi("requests" + suffix),
+      ...(canManage
+        ? [
+            staffApi("finances" + suffix + `&period=${period}`),
+            staffApi("staff"),
+          ]
+        : []),
+      ...(user.role === "admin" ? [staffApi("audit")] : []),
+    ])
+      .then(([inventory, sales, orders, money, people, events]) => {
+        if (!alive) return;
+        setItems(inventory);
+        setBills(sales);
+        setRequests(orders);
+        setFinance(money ?? null);
+        setTeam(people ?? []);
+        setAudit(events ?? []);
+      })
+      .catch((e) => {
+        if (alive) setError(e.message);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [user, shopId, revision, canManage, period]);
+  async function act(work: () => Promise<void>, message: string) {
+    setError("");
+    setSuccess("");
+    setBusy(true);
+    try {
+      await work();
+      setSuccess(message);
+      setRevision((n) => n + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Please try again");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function login(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    await act(async () => {
+      const r = await fetch("/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: f.get("email"),
+          password: f.get("password"),
+        }),
+      });
+      if (!r.ok)
+        throw new Error(
+          "Could not sign in. Check your email/password, or ask the admin to enable your account.",
+        );
+      setUser(await staffApi("session"));
+    }, "Signed in");
+  }
+  async function logout() {
+    await fetch("/api/auth/sign-out", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    setUser(null);
+    setItems([]);
+    setFinance(null);
+    setTeam([]);
+    setBasket([]);
+    setSuccess("");
+    setError("");
+  }
+  function addBarcode(value: string) {
+    const p = items.find(
+      (p) => p.barcode === value || p.units.some((u) => u.barcode === value),
+    );
+    if (!p) {
+      setError(
+        "Barcode not found in this shop. Check the label or search by name.",
+      );
+      return;
+    }
+    if (p.available < 1) {
+      setError("This product is out of stock.");
+      return;
+    }
+    const serialUnit = p.units.some((u) => u.barcode === value);
+    setBasket((old) => {
+      const row = old.find((l) => l.barcode === value);
+      if (row)
+        return old.map((l) =>
+          l.barcode === value
+            ? {
+                ...l,
+                quantity: serialUnit
+                  ? 1
+                  : Math.min(l.quantity + 1, p.available),
+              }
+            : l,
+        );
+      return [
+        ...old,
+        {
+          barcode: value,
+          name: p.name,
+          quantity: 1,
+          price: p.sellingPrice,
+          serialized: serialUnit,
+        },
+      ];
+    });
+    setScan("");
+    setError("");
+    setLastBill(null);
+  }
+  async function saveProduct(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const f = new FormData(form);
+    await act(async () => {
+      const payload = {
+        shopId,
+        ...blankProduct,
+        name: f.get("name"),
+        brand: f.get("brand"),
+        category: f.get("category"),
+        condition: f.get("condition"),
+        serialized: f.get("serialized") === "on",
+        sellingPrice: asMinor(f.get("price")),
+        lowStock: Number(f.get("lowStock")),
+        published: f.get("published") === "on",
+        summary: f.get("summary"),
+        color: f.get("color"),
+        warranty: f.get("warranty") || "No warranty",
+        image: edit?.image ?? "placeholder.svg",
+        specs: String(f.get("specs") ?? "")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => {
+            const [key, ...value] = line.split(":");
+            return [key.trim(), value.join(":").trim()];
+          }),
+      };
+      await staffApi(
+        edit ? `products/${edit.id}` : "products",
+        edit ? "PATCH" : "POST",
+        payload,
+      );
+      setProductOpen(false);
+      setEdit(null);
+    }, "Product saved. Receive stock to make quantities available.");
+  }
+  async function receiveStock(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!receive) return;
+    const f = new FormData(e.currentTarget);
+    await act(async () => {
+      const units = receive.serialized
+        ? String(f.get("units") ?? "")
+            .split("\n")
+            .filter((l) => l.trim())
+            .map((line) => {
+              const [serial, imei, imei2] = line
+                .split(",")
+                .map((s) => s.trim());
+              return {
+                serial,
+                ...(imei ? { imei } : {}),
+                ...(imei2 ? { imei2 } : {}),
+              };
+            })
+        : [];
+      await staffApi(
+        "stock",
+        "POST",
+        idempotent(stockOperation, {
+          productId: receive.id,
+          quantity: Number(f.get("quantity")),
+          unitCost: asMinor(f.get("cost")),
+          supplier: f.get("supplier"),
+          reference: f.get("reference"),
+          units,
+        }),
+      );
+      setReceive(null);
+      stockOperation.current = { signature: "", id: "" };
+    }, "Stock received and recorded in movement history.");
+  }
+  async function bill(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    await act(async () => {
+      const data = await staffApi(
+        "sales",
+        "POST",
+        idempotent(billOperation, {
+          shopId,
+          customer: f.get("customer"),
+          phone: f.get("phone"),
+          paid: f.get("paid") === "on",
+          method: f.get("method"),
+          reference: f.get("reference"),
+          lines: basket.map((l) => ({
+            barcode: l.barcode,
+            quantity: l.quantity,
+            unitPrice: l.price,
+          })),
+        }),
+      );
+      setLastBill(data);
+      setBasket([]);
+      billOperation.current = { signature: "", id: "" };
+    }, "Bill saved. Use Print bill to issue a copy.");
+  }
+  if (checking)
+    return (
+      <div className="staff-login">
+        <p role="status">Checking your session…</p>
+      </div>
+    );
+  if (!user)
+    return (
+      <div className="staff-login">
+        <Link className="text-link" href="/">
+          <ArrowLeft size={16} />
+          Back to the shop
+        </Link>
+        <img
+          className="staff-logo"
+          src="/brand/dences-original.jpg"
+          alt="Dences"
+          width={58}
+          height={58}
+        />
+        <h1>Welcome to the shop.</h1>
+        <p>Sign in to bill customers and manage your workspace.</p>
+        <form onSubmit={login}>
+          <Field label="Email">
+            <input name="email" type="email" autoComplete="username" required />
+          </Field>
+          <Field label="Password">
+            <input
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+            />
+          </Field>
+          {error && (
+            <p className="staff-error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="button primary" disabled={busy}>
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+        <small>
+          Accounts are created by your owner or admin. There is no public staff
+          registration.
+        </small>
+      </div>
+    );
+  const shop = shops.find((s) => s.id === shopId);
+  const tabs = [
+    { name: "My account", icon: ShieldCheck },
+    { name: "Billing", icon: ReceiptText },
+    { name: "Inventory", icon: Boxes },
+    { name: "Orders", icon: ClipboardList },
+    ...(canManage
+      ? [
+          { name: "Money & salaries", icon: Wallet },
+          { name: "Team", icon: Users },
+          { name: "Shop settings", icon: Settings },
+        ]
+      : []),
+    ...(user.role === "admin"
+      ? [{ name: "System activity", icon: ShieldCheck }]
+      : []),
+  ];
+  return (
+    <div className="staff-workspace">
+      <aside className="staff-sidebar">
+        <Link href="/" className="staff-brand">
+          <img
+            src="/brand/dences-original.jpg"
+            width={42}
+            height={42}
+            alt="Dences"
+          />
+          <span>
+            DENCES<small>Shop workspace</small>
+          </span>
+        </Link>
+        <nav aria-label="Staff workspace">
+          {tabs.map(({ name, icon: Icon }) => (
+            <button
+              key={name}
+              aria-current={tab === name ? "page" : undefined}
+              onClick={() => {
+                setTab(name);
+                setError("");
+                setSuccess("");
+              }}
+            >
+              <Icon size={19} />
+              {name}
+              {name === "Orders" &&
+                requests.filter((r) => r.status === "NEW").length > 0 && (
+                  <span className="staff-count">
+                    {requests.filter((r) => r.status === "NEW").length}
+                  </span>
+                )}
+            </button>
+          ))}
+        </nav>
+        <div className="staff-profile">
+          <strong>{user.name}</strong>
+          <span>{user.role}</span>
+          <button onClick={logout}>
+            <LogOut size={17} />
+            Sign out
+          </button>
+        </div>
+      </aside>
+      <section className="staff-main">
+        <header className="staff-top">
+          <div>
+            <h1>{tab}</h1>
+            <p>
+              {tab === "Billing"
+                ? "Scan, check the bill, then record payment."
+                : tab === "Inventory"
+                  ? "Every item, in its right shop."
+                  : tab === "Orders"
+                    ? "Customer requests, payment evidence and handover."
+                    : tab === "Money & salaries"
+                      ? "Recorded sales, operating costs and salary payments."
+                      : tab === "Team"
+                        ? "Individual accounts with clear responsibilities."
+                        : tab === "Shop settings"
+                          ? "The details printed on new bills."
+                          : "A record of privileged and business actions."}
+            </p>
+          </div>
+          <Field label="Current shop">
+            <select
+              value={shopId}
+              onChange={(e) => {
+                setShopId(e.target.value);
+                setBasket([]);
+                setLastBill(null);
+                setReceive(null);
+                setProductOpen(false);
+              }}
+            >
+              {shops.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </header>
+        <div className="staff-messages" aria-live="polite">
+          {error && (
+            <p role="alert" className="staff-error">
+              {error}
+            </p>
+          )}
+          {success && <p className="staff-success">{success}</p>}
+          {loading && <p role="status">Refreshing shop records…</p>}
+        </div>
+        {tab === "Billing" && (
+          <>
+            <div className="staff-billing">
+              <div>
+                <form
+                  className="staff-scan"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    addBarcode(scan.trim());
+                  }}
+                >
+                  <Barcode size={25} />
+                  <input
+                    aria-label="Scan barcode or enter code"
+                    value={scan}
+                    onChange={(e) => setScan(e.target.value)}
+                    placeholder="Scan a barcode, then press Enter"
+                    autoComplete="off"
+                  />
+                  <button className="button primary" disabled={!scan.trim()}>
+                    Add item
+                  </button>
+                </form>
+                <label className="staff-search">
+                  <Search size={18} />
+                  <input
+                    aria-label="Search products for billing"
+                    placeholder="Or find an item by name"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+                <div className="staff-picker">
+                  {items
+                    .filter((p) =>
+                      `${p.name} ${p.barcode}`
+                        .toLowerCase()
+                        .includes(query.toLowerCase()),
+                    )
+                    .map((p) => (
+                      <button
+                        key={p.id}
+                        disabled={p.available < 1}
+                        onClick={() => addBarcode(p.barcode)}
+                      >
+                        <span>
+                          <strong>{p.name}</strong>
+                          <small>
+                            {p.available} available · {p.condition}
+                          </small>
+                        </span>
+                        <b>{cash(p.sellingPrice)}</b>
+                        <Plus size={17} />
+                      </button>
+                    ))}
+                  {!items.length && (
+                    <Empty>
+                      No products yet. The owner or admin can add items in
+                      Inventory.
+                    </Empty>
+                  )}
+                </div>
+              </div>
+              <form className="staff-bill" onSubmit={bill}>
+                <h2>
+                  Current bill <span>{basket.length} lines</span>
+                </h2>
+                {!basket.length && (
+                  <Empty>Scan or select an item to start a bill.</Empty>
+                )}
+                {basket.map((l, index) => (
+                  <div className="staff-basket-line" key={l.barcode}>
+                    <strong>{l.name}</strong>
+                    <small>{l.barcode}</small>
+                    <div>
+                      <Field label="Qty">
+                        <input
+                          type="number"
+                          min={1}
+                          max={l.serialized ? 1 : 1000}
+                          value={l.quantity}
+                          required
+                          onChange={(e) =>
+                            setBasket((old) =>
+                              old.map((x, i) =>
+                                i === index
+                                  ? { ...x, quantity: Number(e.target.value) }
+                                  : x,
+                              ),
+                            )
+                          }
+                        />
+                      </Field>
+                      <Field label="Selling price (LKR)">
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={l.price / 100}
+                          required
+                          onChange={(e) =>
+                            setBasket((old) =>
+                              old.map((x, i) =>
+                                i === index
+                                  ? {
+                                      ...x,
+                                      price: Math.round(
+                                        Number(e.target.value) * 100,
+                                      ),
+                                    }
+                                  : x,
+                              ),
+                            )
+                          }
+                        />
+                      </Field>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${l.name}`}
+                        onClick={() =>
+                          setBasket((old) => old.filter((_, i) => i !== index))
+                        }
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                <div className="staff-bill-total">
+                  <span>Total</span>
+                  <strong>
+                    {cash(basket.reduce((s, l) => s + l.quantity * l.price, 0))}
+                  </strong>
+                </div>
+                <Field label="Customer name (optional)">
+                  <input name="customer" maxLength={150} />
+                </Field>
+                <Field label="Phone (optional)">
+                  <input name="phone" type="tel" maxLength={30} />
+                </Field>
+                <div className="staff-form-row">
+                  <Field label="Payment method">
+                    <select name="method">
+                      <option value="CASH">Cash</option>
+                      <option value="TRANSFER">Bank transfer</option>
+                      <option value="CARD">Card</option>
+                    </select>
+                  </Field>
+                  <Field label="Trace / transaction number">
+                    <input name="reference" maxLength={100} />
+                  </Field>
+                </div>
+                <label className="staff-check">
+                  <input name="paid" type="checkbox" defaultChecked />
+                  Full payment received and checked
+                </label>
+                <p className="staff-hint">
+                  Uncheck to create an unpaid bill. Unpaid bills do not deduct
+                  stock; goods must stay in the shop.
+                </p>
+                <button
+                  className="button primary"
+                  disabled={busy || !basket.length || loading}
+                >
+                  Save bill
+                </button>
+                {lastBill && (
+                  <Link
+                    className="button secondary"
+                    href={`/staff/bills/${lastBill.id}`}
+                    target="_blank"
+                  >
+                    <Printer size={17} />
+                    Print {lastBill.number}
+                  </Link>
+                )}
+              </form>
+            </div>
+            <h2 className="staff-section-title">Recent bills</h2>
+            <div className="staff-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Bill</th>
+                    <th>Customer</th>
+                    <th>Status</th>
+                    <th>Total</th>
+                    <th>Copy</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bills.map((b) => (
+                    <tr key={b.id}>
+                      <td>{b.number}</td>
+                      <td>{b.customer || "Walk-in"}</td>
+                      <td>
+                        <span
+                          className={`staff-status ${b.status === "PAID" ? "good" : ""}`}
+                        >
+                          {b.status}
+                        </span>
+                      </td>
+                      <td>{cash(b.total)}</td>
+                      <td>
+                        <Link href={`/staff/bills/${b.id}`} target="_blank">
+                          View / print
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!bills.length && <Empty>No bills recorded for this shop.</Empty>}
+            </div>
+          </>
+        )}
+        {tab === "Inventory" && (
+          <>
+            <div className="staff-actions">
+              <label className="staff-search">
+                <Search size={18} />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search names, brands or barcodes"
+                  aria-label="Search inventory"
+                />
+              </label>
+              {canManage && (
+                <button
+                  className="button primary"
+                  onClick={() => {
+                    setProductOpen(true);
+                    setEdit(null);
+                    setReceive(null);
+                  }}
+                >
+                  <Plus size={17} />
+                  Add product
+                </button>
+              )}
+            </div>
+            {canManage && productOpen && (
+              <form
+                className="staff-editor"
+                key={edit?.id ?? "new"}
+                onSubmit={saveProduct}
+              >
+                <div className="staff-editor-heading">
+                  <h2>{edit ? "Edit product" : "Add a product"}</h2>
+                  <button type="button" onClick={() => setProductOpen(false)}>
+                    Close
+                  </button>
+                </div>
+                <div className="staff-form-grid">
+                  <Field label="Product name *">
+                    <input
+                      name="name"
+                      defaultValue={edit?.name}
+                      required
+                      maxLength={200}
+                    />
+                  </Field>
+                  <Field label="Brand">
+                    <input
+                      name="brand"
+                      defaultValue={edit?.brand}
+                      maxLength={100}
+                    />
+                  </Field>
+                  <Field label="Category">
+                    <select
+                      name="category"
+                      defaultValue={edit?.category ?? "Accessories"}
+                    >
+                      {["Accessories", "Phones", "Laptops"].map((c) => (
+                        <option key={c}>{c}</option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Condition">
+                    <select
+                      name="condition"
+                      defaultValue={edit?.condition ?? "New"}
+                    >
+                      <option>New</option>
+                      <option>Used</option>
+                    </select>
+                  </Field>
+                  <Field label="Selling price (LKR) *">
+                    <input
+                      name="price"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required
+                      defaultValue={edit ? edit.sellingPrice / 100 : ""}
+                    />
+                  </Field>
+                  <Field label="Low-stock alert at">
+                    <input
+                      name="lowStock"
+                      type="number"
+                      min={0}
+                      max={10000}
+                      defaultValue={edit?.lowStock ?? 3}
+                      required
+                    />
+                  </Field>
+                  <Field label="Colour">
+                    <input
+                      name="color"
+                      defaultValue={edit?.color}
+                      maxLength={100}
+                    />
+                  </Field>
+                  <Field label="Warranty terms">
+                    <input
+                      name="warranty"
+                      defaultValue={edit?.warranty ?? "No warranty"}
+                      maxLength={500}
+                    />
+                  </Field>
+                </div>
+                <Field label="Description">
+                  <textarea
+                    name="summary"
+                    defaultValue={edit?.summary}
+                    rows={3}
+                    maxLength={2000}
+                  />
+                </Field>
+                <Field label="Specifications (one per line, e.g. Storage: 128 GB)">
+                  <textarea
+                    name="specs"
+                    rows={3}
+                    defaultValue={edit?.specs
+                      .map((s) => s.join(": "))
+                      .join("\n")}
+                  />
+                </Field>
+                <label className="staff-check">
+                  <input
+                    name="serialized"
+                    type="checkbox"
+                    defaultChecked={edit?.serialized}
+                    disabled={!!edit}
+                  />
+                  {edit && (
+                    <input
+                      name="serialized"
+                      type="hidden"
+                      value={edit.serialized ? "on" : ""}
+                    />
+                  )}
+                  Track individual serial / IMEI numbers
+                </label>
+                <label className="staff-check">
+                  <input
+                    name="published"
+                    type="checkbox"
+                    defaultChecked={edit?.published}
+                  />
+                  Publish on the customer website
+                </label>
+                <p className="staff-hint">
+                  A unique barcode is generated automatically. Product photos
+                  use the neutral placeholder until an image is configured.
+                </p>
+                <button className="button primary" disabled={busy}>
+                  Save product
+                </button>
+              </form>
+            )}
+            {canManage && receive && (
+              <form className="staff-editor" onSubmit={receiveStock}>
+                <div className="staff-editor-heading">
+                  <h2>Receive · {receive.name}</h2>
+                  <button type="button" onClick={() => setReceive(null)}>
+                    Close
+                  </button>
+                </div>
+                <div className="staff-form-grid">
+                  <Field label="Quantity *">
+                    <input
+                      name="quantity"
+                      type="number"
+                      min={1}
+                      max={receive.serialized ? 500 : 10000}
+                      required
+                    />
+                  </Field>
+                  <Field label="Purchase cost per item (LKR) *">
+                    <input
+                      name="cost"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required
+                    />
+                  </Field>
+                  <Field label="Supplier / import source">
+                    <input name="supplier" maxLength={200} />
+                  </Field>
+                  <Field label="Supplier bill reference">
+                    <input name="reference" maxLength={200} />
+                  </Field>
+                </div>
+                {receive.serialized && (
+                  <Field label="One line per device: serial, IMEI, second IMEI (IMEIs optional)">
+                    <textarea
+                      name="units"
+                      rows={5}
+                      required
+                      placeholder="SERIAL123, 123456789012345"
+                    />
+                  </Field>
+                )}
+                <button className="button primary" disabled={busy}>
+                  Receive stock
+                </button>
+              </form>
+            )}
+            <div className="staff-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Barcode</th>
+                    <th>Available</th>
+                    <th>Selling price</th>
+                    {canManage && <th>Stock cost</th>}
+                    <th>Website</th>
+                    {canManage && <th>Actions</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {items
+                    .filter((p) =>
+                      `${p.name} ${p.brand} ${p.barcode}`
+                        .toLowerCase()
+                        .includes(query.toLowerCase()),
+                    )
+                    .map((p) => (
+                      <tr key={p.id}>
+                        <td>
+                          <strong>{p.name}</strong>
+                          <small>
+                            {p.condition} · {p.category}
+                            {p.serialized ? " · Serialized" : ""}
+                          </small>
+                        </td>
+                        <td className="staff-code">{p.barcode}</td>
+                        <td>
+                          <span
+                            className={`staff-status ${p.available <= p.lowStock ? "warn" : "good"}`}
+                          >
+                            {p.available}
+                            {p.available <= p.lowStock ? " · Low stock" : ""}
+                          </span>
+                        </td>
+                        <td>{cash(p.sellingPrice)}</td>
+                        {canManage && <td>{cash(p.stockValue ?? 0)}</td>}
+                        <td>{p.published ? "Published" : "Hidden"}</td>
+                        {canManage && (
+                          <td>
+                            <div className="staff-row-actions">
+                              <button
+                                onClick={() => {
+                                  setEdit(p);
+                                  setProductOpen(true);
+                                  setReceive(null);
+                                }}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setReceive(p);
+                                  setProductOpen(false);
+                                }}
+                              >
+                                Receive
+                              </button>
+                              <Link
+                                target="_blank"
+                                href={`/staff/labels/${p.barcode}`}
+                              >
+                                Labels
+                              </Link>
+                              <label className="staff-photo-action">
+                                Photo
+                                <input
+                                  type="file"
+                                  accept="image/png,image/jpeg,image/webp"
+                                  aria-label={`Update photo for ${p.name}`}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    void act(async () => {
+                                      if (file.size > 2 * 1024 * 1024)
+                                        throw new Error(
+                                          "Use an image up to 2 MB",
+                                        );
+                                      const response = await fetch(
+                                        `/api/business/images/${p.id}`,
+                                        {
+                                          method: "POST",
+                                          headers: {
+                                            "Content-Type": file.type,
+                                          },
+                                          body: file,
+                                        },
+                                      );
+                                      if (!response.ok)
+                                        throw new Error(
+                                          (await response.json()).error ??
+                                            "Photo upload failed",
+                                        );
+                                    }, "Product photo saved");
+                                    e.target.value = "";
+                                  }}
+                                />
+                              </label>
+                            </div>
+                            {p.units.length > 0 && (
+                              <details>
+                                <summary>{p.units.length} devices</summary>
+                                {p.units.map((u) => (
+                                  <div className="staff-unit" key={u.id}>
+                                    <span>
+                                      {u.serial}
+                                      {u.imei ? ` · ${u.imei}` : ""}
+                                    </span>
+                                    <Link
+                                      href={`/staff/labels/${u.barcode}`}
+                                      target="_blank"
+                                    >
+                                      Print device label
+                                    </Link>
+                                  </div>
+                                ))}
+                              </details>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+              {!items.length && (
+                <Empty>
+                  {canManage
+                    ? "Add your first product, then receive its stock. No sample inventory has been loaded."
+                    : "The owner or admin has not added stock yet."}
+                </Empty>
+              )}
+            </div>
+          </>
+        )}
+        {tab === "Orders" && (
+          <>
+            <div className="staff-actions">
+              <span>{requests.length} recent requests</span>
+              <button
+                className="button secondary"
+                onClick={() => setRevision((n) => n + 1)}
+              >
+                Refresh
+              </button>
+            </div>
+            {!requests.length && (
+              <Empty>
+                Customer requests and quotation enquiries will appear here.
+              </Empty>
+            )}
+            <div className="staff-requests">
+              {requests.map((r) => (
+                <article className="staff-request" key={r.id}>
+                  <div className="staff-editor-heading">
+                    <div>
+                      <h2>{r.number}</h2>
+                      <small>
+                        {r.kind} · {r.name} · {r.phone}
+                      </small>
+                    </div>
+                    <span className="staff-status">
+                      {r.status.replaceAll("_", " ")}
+                    </span>
+                  </div>
+                  <p>{r.address}</p>
+                  {r.lines.map((l, i) => (
+                    <p key={i}>
+                      {l.quantity} × {l.name} · {cash(l.unitPrice)}
+                    </p>
+                  ))}
+                  <p>{r.message}</p>
+                  {r.paymentReference && (
+                    <p>Payment trace: {r.paymentReference}</p>
+                  )}
+                  {r.evidenceType && (
+                    <a
+                      className="text-link"
+                      href={`/api/business/evidence/${r.id}`}
+                    >
+                      Download private receipt
+                    </a>
+                  )}
+                  <form
+                    className="staff-form-row"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const f = new FormData(e.currentTarget);
+                      void act(async () => {
+                        await staffApi(`requests/${r.id}`, "PATCH", {
+                          status: f.get("status"),
+                          saleId: f.get("saleId") || undefined,
+                        });
+                      }, "Request updated");
+                    }}
+                  >
+                    <Field label="Status">
+                      <select name="status" defaultValue={r.status}>
+                        {[
+                          "NEW",
+                          "QUOTED",
+                          "AWAITING_PAYMENT",
+                          "ACCEPTED",
+                          "PREPARING",
+                          "DISPATCHED",
+                          "COMPLETED",
+                          "REJECTED",
+                        ].map((s) => (
+                          <option key={s} value={s}>
+                            {s.replaceAll("_", " ")}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Linked paid bill">
+                      <select name="saleId" defaultValue={r.saleId ?? ""}>
+                        <option value="">Choose paid bill</option>
+                        {bills
+                          .filter((b) => b.status === "PAID")
+                          .map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.number}
+                            </option>
+                          ))}
+                      </select>
+                    </Field>
+                    <button className="button secondary" disabled={busy}>
+                      Save status
+                    </button>
+                  </form>
+                  <small>
+                    Verify the actual payment and create its paid bill in
+                    Billing before acceptance or delivery.
+                  </small>
+                </article>
+              ))}
+            </div>
+          </>
+        )}
+        {tab === "Money & salaries" && canManage && finance && (
+          <>
+            <div className="staff-actions">
+              <Field label="Report period (Asia/Colombo)">
+                <select
+                  value={period}
+                  onChange={(e) => setPeriod(e.target.value)}
+                >
+                  {[
+                    ["day", "Today"],
+                    ["week", "This week"],
+                    ["month", "This month"],
+                    ["year", "This year"],
+                    ["all", "All recorded dates"],
+                  ].map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <dl className="staff-finance-totals">
+              {[
+                ["Sales received", finance.revenue],
+                ["Cost of sold items", finance.cost],
+                ["Gross profit", finance.grossProfit],
+                ["Expenses", finance.expenseTotal],
+                ["Salaries paid", finance.salaryTotal],
+                ["Net recorded profit", finance.netProfit],
+              ].map(([label, value]) => (
+                <div key={String(label)}>
+                  <dt>{label}</dt>
+                  <dd>{cash(Number(value))}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="staff-hint">
+              Selected period for this shop. Weeks begin Monday. Unpaid bills
+              are excluded. These figures include recorded expenses and salary
+              payments, not a statutory accounting ledger.
+            </p>
+            <div className="staff-management-grid">
+              <section>
+                <h2>Salary payments</h2>
+                <form
+                  className="staff-editor compact"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const f = new FormData(form);
+                    void act(async () => {
+                      await staffApi(
+                        "salaries",
+                        "POST",
+                        idempotent(financeOperation, {
+                          employeeId: f.get("employeeId"),
+                          period: f.get("period"),
+                          amount: asMinor(f.get("amount")),
+                          method: f.get("method"),
+                          reference: f.get("reference"),
+                        }),
+                      );
+                      financeOperation.current = { signature: "", id: "" };
+                      form.reset();
+                    }, "Salary payment recorded");
+                  }}
+                >
+                  <Field label="Employee">
+                    <select name="employeeId" required>
+                      <option value="">Choose employee</option>
+                      {finance.employees.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.name} · {cash(e.monthlySalary)} / month
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Salary month">
+                    <input name="period" type="month" required />
+                  </Field>
+                  <Field label="Amount paid (LKR)">
+                    <input
+                      name="amount"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      required
+                    />
+                  </Field>
+                  <PaymentFields />
+                  <button
+                    className="button primary"
+                    disabled={busy || !finance.employees.length}
+                  >
+                    Record salary payment
+                  </button>
+                </form>
+                <h3>Employees</h3>
+                {finance.employees.map((e) => (
+                  <p key={e.id}>
+                    {e.name} · {cash(e.monthlySalary)} / month
+                  </p>
+                ))}
+                <form
+                  className="staff-editor compact"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const f = new FormData(form);
+                    void act(async () => {
+                      await staffApi("employees", "POST", {
+                        shopId,
+                        name: f.get("name"),
+                        monthlySalary: asMinor(f.get("salary")),
+                      });
+                      form.reset();
+                    }, "Employee added");
+                  }}
+                >
+                  <Field label="Employee name">
+                    <input name="name" required maxLength={150} />
+                  </Field>
+                  <Field label="Monthly salary (LKR)">
+                    <input
+                      name="salary"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required
+                    />
+                  </Field>
+                  <button className="button secondary" disabled={busy}>
+                    Add employee
+                  </button>
+                </form>
+              </section>
+              <section>
+                <h2>Shop expenses</h2>
+                <form
+                  className="staff-editor compact"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const f = new FormData(form);
+                    void act(async () => {
+                      await staffApi(
+                        "expenses",
+                        "POST",
+                        idempotent(financeOperation, {
+                          shopId,
+                          title: f.get("title"),
+                          amount: asMinor(f.get("amount")),
+                          method: f.get("method"),
+                          reference: f.get("reference"),
+                        }),
+                      );
+                      financeOperation.current = { signature: "", id: "" };
+                      form.reset();
+                    }, "Expense recorded");
+                  }}
+                >
+                  <Field label="Expense description">
+                    <input name="title" required maxLength={200} />
+                  </Field>
+                  <Field label="Amount (LKR)">
+                    <input
+                      name="amount"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      required
+                    />
+                  </Field>
+                  <PaymentFields />
+                  <button className="button primary" disabled={busy}>
+                    Record expense
+                  </button>
+                </form>
+                <h3>Recent expenses</h3>
+                {finance.expenses.slice(0, 20).map((e) => (
+                  <div className="staff-ledger-row" key={e.id}>
+                    <span>{e.title}</span>
+                    <strong>{cash(e.amount)}</strong>
+                  </div>
+                ))}
+                <h3>Salary history</h3>
+                {finance.payments.slice(0, 20).map((p) => (
+                  <div className="staff-ledger-row" key={p.id}>
+                    <span>
+                      {p.employee.name} · {p.period}
+                    </span>
+                    <strong>{cash(p.amount)}</strong>
+                  </div>
+                ))}
+              </section>
+            </div>
+          </>
+        )}
+        {tab === "Team" && canManage && (
+          <>
+            <div className="staff-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Shop</th>
+                    <th>Access</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {team.map((p) => (
+                    <tr key={p.id}>
+                      <td>{p.name}</td>
+                      <td>{p.email}</td>
+                      <td>{p.role}</td>
+                      <td>
+                        {shops.find((s) => s.id === p.shopId)?.name ??
+                          "Both shops"}
+                      </td>
+                      <td>
+                        {p.id !== user.id &&
+                        p.role !== "admin" &&
+                        (user.role === "admin" || p.role === "worker") ? (
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              void act(async () => {
+                                await staffApi(`staff/${p.id}`, "PATCH", {
+                                  disabled: !p.disabled,
+                                });
+                              }, "Account access updated")
+                            }
+                          >
+                            {p.disabled ? "Enable" : "Disable"}
+                          </button>
+                        ) : (
+                          "Active"
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <form
+              className="staff-editor"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                const f = new FormData(form);
+                void act(async () => {
+                  await staffApi("staff", "POST", {
+                    name: f.get("name"),
+                    email: f.get("email"),
+                    password: f.get("password"),
+                    role: f.get("role"),
+                    shopId: f.get("shopId") || null,
+                  });
+                  form.reset();
+                }, "Staff account created");
+              }}
+            >
+              <h2>Add a staff account</h2>
+              <div className="staff-form-grid">
+                <Field label="Name">
+                  <input name="name" required maxLength={150} />
+                </Field>
+                <Field label="Email">
+                  <input
+                    name="email"
+                    type="email"
+                    required
+                    autoComplete="off"
+                  />
+                </Field>
+                <Field label="Initial password (at least 12 characters)">
+                  <input
+                    name="password"
+                    type="password"
+                    required
+                    minLength={12}
+                    maxLength={128}
+                    autoComplete="new-password"
+                  />
+                </Field>
+                <Field label="Role">
+                  <select name="role">
+                    <option value="worker">Worker</option>
+                    {user.role === "admin" && (
+                      <>
+                        <option value="owner">Owner</option>
+                        <option value="admin">Admin</option>
+                      </>
+                    )}
+                  </select>
+                </Field>
+                <Field label="Assigned shop (required for worker)">
+                  <select name="shopId" defaultValue={shopId}>
+                    <option value="">Both shops (owner/admin)</option>
+                    {shops.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <button className="button primary" disabled={busy}>
+                Create account
+              </button>
+            </form>
+          </>
+        )}
+        {tab === "Shop settings" && canManage && shop && (
+          <form
+            key={shop.id + revision}
+            className="staff-editor"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              void act(async () => {
+                await staffApi("shops", "PATCH", {
+                  id: shopId,
+                  name: f.get("name"),
+                  address: f.get("address"),
+                  phone: f.get("phone"),
+                });
+              }, "Shop details saved for future bills");
+            }}
+          >
+            <h2>Bill details</h2>
+            <Field label="Shop name">
+              <input
+                name="name"
+                defaultValue={shop.name}
+                required
+                maxLength={150}
+              />
+            </Field>
+            <Field label="Address">
+              <textarea
+                name="address"
+                defaultValue={shop.address}
+                required
+                maxLength={500}
+                rows={3}
+              />
+            </Field>
+            <Field label="Phone number">
+              <input
+                name="phone"
+                type="tel"
+                defaultValue={shop.phone}
+                maxLength={30}
+              />
+            </Field>
+            <p className="staff-hint">
+              The Dences logo is included automatically. Each bill keeps a
+              snapshot of the details at issue time; edits do not rewrite old
+              bills.
+            </p>
+            {!shop.phone && (
+              <p className="staff-error">
+                Add the shop phone number before issuing customer bills.
+              </p>
+            )}
+            <button className="button primary" disabled={busy}>
+              Save shop details
+            </button>
+          </form>
+        )}
+        {tab === "My account" && (
+          <form
+            className="staff-editor"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              const f = new FormData(form);
+              void act(async () => {
+                if (f.get("newPassword") !== f.get("confirm"))
+                  throw new Error("The new passwords do not match");
+                const response = await fetch("/api/auth/change-password", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    currentPassword: f.get("currentPassword"),
+                    newPassword: f.get("newPassword"),
+                    revokeOtherSessions: true,
+                  }),
+                });
+                if (!response.ok)
+                  throw new Error(
+                    "Password could not be changed. Check your current password and try again.",
+                  );
+                form.reset();
+              }, "Password updated; other sessions were signed out");
+            }}
+          >
+            <h2>Change your password</h2>
+            <Field label="Current password">
+              <input
+                name="currentPassword"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
+            </Field>
+            <Field label="New password (at least 12 characters)">
+              <input
+                name="newPassword"
+                type="password"
+                autoComplete="new-password"
+                minLength={12}
+                maxLength={128}
+                required
+              />
+            </Field>
+            <Field label="Confirm new password">
+              <input
+                name="confirm"
+                type="password"
+                autoComplete="new-password"
+                minLength={12}
+                maxLength={128}
+                required
+              />
+            </Field>
+            <button className="button primary" disabled={busy}>
+              Change password
+            </button>
+          </form>
+        )}
+        {tab === "System activity" && user.role === "admin" && (
+          <div className="staff-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Action</th>
+                  <th>Actor</th>
+                </tr>
+              </thead>
+              <tbody>
+                {audit.map((e) => (
+                  <tr key={e.id}>
+                    <td>
+                      {new Date(e.createdAt).toLocaleString("en-LK", {
+                        timeZone: "Asia/Colombo",
+                      })}
+                    </td>
+                    <td>{e.action.replaceAll("_", " ")}</td>
+                    <td>
+                      {team.find((p) => p.id === e.actorId)?.name ?? e.actorId}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+function PaymentFields() {
+  return (
+    <div className="staff-form-row">
+      <Field label="Payment method">
+        <select name="method">
+          <option value="CASH">Cash</option>
+          <option value="TRANSFER">Bank transfer</option>
+          <option value="CARD">Card</option>
+        </select>
+      </Field>
+      <Field label="Payment reference">
+        <input name="reference" maxLength={100} />
+      </Field>
+    </div>
+  );
+}

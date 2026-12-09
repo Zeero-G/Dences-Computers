@@ -8,36 +8,40 @@ web
 
 ## Stack
 
-User-approved Next.js, React and TypeScript. Frontend first; backend, PostgreSQL and ERP operations are later phases. This phase exports a static, interactive site.
+Next.js, React, TypeScript, PostgreSQL, Prisma 7 and Better Auth. One connected Node application; independent frontend/backend dependency lockfiles. Existing CSS and Motion preserve the approved identity.
 
 ## Users
 
-Customers shopping for new/used phones, computers and accessories in LKR on phones and PCs. Staff, owner and technician will use a later protected ERP.
+Customers browse new/used phones, computers and accessories in LKR on phones and PCs. Workers bill within their assigned shop and review requests. Owner manages stock and business finances. Malan is admin, with owner business visibility plus account/system controls.
 
 ## Product Purpose
 
-One business with two shops. Let customers browse a shared catalogue, choose items, request a quotation, contact the shop, and eventually submit payment evidence for staff review.
+One business with two separate shop inventories and one catalogue. Receive products, label them, sell with stock updates and printed receipts, handle customer enquiries/orders, and manage expenses/salary records.
 
 ## Capabilities and Constraints
 
-This phase has sample products, local cart/saved items, client-side filtering, product pages and request previews. It does not send orders, upload receipts, verify payments, reserve stock, or access production business data. No payment gateway. Full payment before goods leave is a later business rule. Offline billing belongs to the later shop system.
+Owner/admin create/edit catalogue items, receive costed quantity or serialized stock, generate barcode labels and view costs/profit. Workers see selling prices and can adjust sale prices, bill and record verified payments, but cannot edit inventory or see acquisition costs. APIs enforce roles and shop scope.
+
+Customer requests submit to the backend with server-selected prices; optional receipt evidence is private and subject to review. No gateway. Full payment is required before releasing goods. Unpaid invoices do not reserve or deduct stock. Sample catalogue records are removed; only published database products appear.
+
+Salary records track monthly rates/payments, not statutory payroll. Outbox events are durable, but cloud synchronization between separate installations is not implemented. A local host/DB can operate through its LAN without internet; a cloud-only installation cannot do that during an outage.
 
 ## Brand Commitments
 
-Dences Computers & Mobile. User-supplied angular white logo. Adapt the user-approved monochrome Figma ecommerce kit to electronics and responsive desktop use. Smooth, restrained spring interactions.
+Dences Computers & Mobile. Supplied angular white logo, General Sans, neutral palette, shared customer/staff design. Smooth restrained motion and reduced-motion support. The supplied address is 201 / A Bandaranayake Mawatha, Ratnapura, Rathnapura 70000.
 
 ## Evidence on Hand
 
-The actual Figma catalogue, product and checkout screens have been read through MCP. The original logo is at /home/malan/Pictures/dences_logo.jpg. No real product catalogue, prices, addresses, telephone numbers, bank details, warranty policies, delivery terms, or customer reviews have been supplied. Demo values must be labelled.
+The original Figma commerce screens and branding informed the storefront. The user supplied the shop address and updated permissions. Shop phone, actual products/prices/photos and final business policies still need owner entry. Never invent them.
 
 ## Product Principles
 
-Keep availability and payment status honest. Make quotation and contact options easy to find. Protect private evidence when a backend exists. Keep separate shop inventory behind one catalogue. Use accessible controls and reduced-motion support.
+Separate physical shops' stock. Save money and stock atomically. Keep receipt numbers and issued snapshots stable. Make unpaid/verified/fulfilled states explicit. Do not send hidden costs to unauthorized users. Protect private evidence. No operational decisions from browser-only state.
 
 ## Open Decisions
 
-Customer accounts, actual contact channels, delivery charges/zones and the production catalogue are still unconfirmed. Guest forms are a frontend demonstration, not a settled authentication policy.
+Phone number, hosting, production catalogue, delivery terms, refund/consignment policies and the distributed offline authority pilot remain open. Production needs real printer/scanner validation, HTTPS, private evidence malware/retention controls and backup/restore testing.
 
 ## Repository Layout
 
-The implemented app and dependency lockfile live in frontend/. Backend module and shared-contract folders are reserved for the later connected phase. Root DESIGN.md remains canonical. Architecture and current/planned diagrams are in docs/architecture/ and docs/diagrams/.
+frontend/ owns web routes/UI. backend/ owns services, schema, SQL migrations and tests. Root DESIGN.md is canonical. Architecture, diagrams and current verification are in docs/.

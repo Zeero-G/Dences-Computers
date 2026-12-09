@@ -16,6 +16,12 @@ jobs:
   containers:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      POSTGRES_PASSWORD: dences-container-ci-only-password
+      BETTER_AUTH_SECRET: dences-container-ci-only-secret-for-tests-2026
+      BETTER_AUTH_URL: http://127.0.0.1:3100
+      FRONTEND_BIND_ADDRESS: 127.0.0.1
+      FRONTEND_PORT: "3100"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,12 +32,12 @@ jobs:
       - name: Validate both Compose configurations
         run: |
           docker compose config --quiet
-          docker compose -f compose.dev.yaml config --quiet
+          docker compose -f compose.yaml -f compose.dev.yaml config --quiet
       - name: Build runtime, builder and development images
         run: |
-          docker compose build frontend
-          docker build --target builder --tag dences-builder:local frontend
-          docker build --file frontend/Dockerfile.dev --tag dences-development:local frontend
+          docker compose build frontend migrate
+          docker build --file frontend/Dockerfile --target builder --tag dences-builder:local .
+          docker build --file frontend/Dockerfile.dev --tag dences-development:local .
       - name: Verify hardened runtime and clean routes
         env:
           FRONTEND_BIND_ADDRESS: 127.0.0.1
@@ -45,7 +51,7 @@ jobs:
           docker inspect --format '{{json .HostConfig.CapDrop}}' "$container" | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{if(!JSON.parse(s).includes("ALL"))process.exit(1)})'
           docker inspect --format '{{json .HostConfig.SecurityOpt}}' "$container" | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{if(!JSON.parse(s).includes("no-new-privileges:true"))process.exit(1)})'
           docker compose exec -T frontend node -e 'try{require("fs").writeFileSync("/app/write-probe","x");process.exit(1)}catch(e){if(!["EROFS","EACCES"].includes(e.code))throw e}'
-          node --input-type=module -e 'for(const p of ["/","/shop","/product/iphone-13-pro"]){const r=await fetch("http://127.0.0.1:3100"+p);if(r.status!==200||r.headers.get("x-frame-options")!=="DENY")throw Error(p)}'
+          node --input-type=module -e 'for(const p of ["/","/shop","/staff","/api/business/health"]){const r=await fetch("http://127.0.0.1:3100"+p);if(r.status!==200||r.headers.get("x-frame-options")!=="DENY")throw Error(p)}'
       - name: Audit runtime, build and development images with fresh advisories
         run: bash scripts/scan-containers.sh
   required:

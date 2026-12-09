@@ -1,0 +1,31 @@
+# Connected shop-management increment — 9 December 2026
+
+The user authorized backend implementation and changed catalogue permissions: workers can bill using selling prices; owner/admin alone add/edit products, receive stock, generate labels and view costs/financial records. Admin is Malan, with business visibility plus account/system controls. Owner has business administration without the admin-only activity screen or creation of owner/admin accounts. These directions supersede earlier worker-catalogue-edit proposals.
+
+## Implemented
+
+- Next.js API handlers connected to PostgreSQL through modular backend services and Prisma.
+- Better Auth email/password sessions, no public registration, role/shop checks, account disabling/revocation, password change and one-time admin bootstrap.
+- Two empty shops, with the supplied address: 201 / A Bandaranayake Mawatha, Ratnapura, Rathnapura 70000. Phone was not supplied; settings expose it for entry. No fictional number is used.
+- Real published catalogue with empty/error/loading states. All old sample product records and demo submission copy removed. Storefront hero photos remain category illustrations, not product listings.
+- Product/category/condition/specification/warranty/price editing; PNG/JPEG/WebP photo upload; archive-by-unpublishing. No deletion of transaction history.
+- Shop-specific quantity stock and serial/IMEI stock; supplier/bill references, costed receiving, low-stock indicators, movement/audit records.
+- Code 128 product/device labels, 50 × 30 mm print layout, repeated label copies and keyboard-scanner entry in billing.
+- Selling-price adjustments by workers, cash/card/transfer references, paid and unpaid bills, immutable receipt snapshots, print/PDF with logo/address/phone, quantities, signatures and payment status.
+- Transactional FIFO quantity costing and exact serialized unit costing; duplicate-operation validation and oversell protection.
+- Customer order/quotation/contact submissions with server-selected prices and private optional receipt evidence. Review queue, linked paid-bill requirement, preparation/dispatch/completion statuses.
+- Employees, configured monthly salaries, one payment per employee/month, payment history, expenses and daily/weekly/monthly/yearly/all-time recorded-profit summaries.
+- Durable audit and outbox records. Admin activity view; owners can manage workers; admin can create owner/admin accounts.
+- Both dependency roots, database integration/HTTP tests, updated Docker configurations and fail-closed CI gates.
+
+## Deliberate limits
+
+There is no gateway or bank API. Staff must check the real payment; a receipt file is not proof. Unpaid invoices neither reserve stock nor allow goods to leave. The app records payments; it does not move money.
+
+Salary management tracks employee rates and monthly payments. It does not calculate statutory deductions, attendance, overtime, advances or split monthly payments. Business reports are based on recorded bills/expenses/salaries, not a complete accounting ledger. Returns/refunds/exchanges, consignments, supplier debt settlement, cash-shift reconciliation and multi-shop combined financial exports remain later business modules from the broader plan.
+
+Private attachments and product photos are currently in PostgreSQL. Evidence has type/size/signature checks, authenticated access and attachment download, but no malware scanning or retention automation. Add those before external production use. Product images are public only while the associated item is published. The planned S3-compatible storage boundary can replace byte storage later.
+
+The application can run on a shop PC and continue LAN billing without internet while PostgreSQL and the host remain available. It is not a browser-only offline app. Outbox events are persisted but not delivered to another installation. Cloud/shop replication, acknowledgement, authority failover, conflict recovery and time-limited offline authorization still need the planned pilot. Do not run independent writable copies against the same stock.
+
+Real label scanner and receipt-printer checks, responsive screenshots at the requested device widths, malware handling, restore/recovery, hosting and HTTPS are rollout tasks. Browser sign-in/inventory rendered successfully at the available viewport; viewport resizing failed in the tool. No physical printing or production deployment is claimed.

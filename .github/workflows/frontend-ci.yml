@@ -12,7 +12,20 @@ permissions:
 jobs:
   quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://dences:dences-ci-only-password@127.0.0.1:55432/dences_test
+    services:
+      postgres:
+        image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+        env:
+          POSTGRES_USER: dences
+          POSTGRES_PASSWORD: dences-ci-only-password
+          POSTGRES_DB: dences_test
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dences -d dences_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,12 +34,16 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
       - run: npm run setup
       - run: npm run typecheck
       - run: npm run format:check
       - run: npm run build
       - run: npm test
+      - run: npm run db:migrate
+      - run: npm run test:backend
   dependencies:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -38,6 +55,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: npm --prefix frontend ci --ignore-scripts
+      - run: npm --prefix backend ci --ignore-scripts
       - run: npm run audit:security
   secrets:
     runs-on: ubuntu-latest

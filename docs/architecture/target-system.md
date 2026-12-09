@@ -1,5 +1,6 @@
 # Proposed connected system
 
+> Status update, 9 December 2026: the connected inventory/billing/backend increment is now implemented. Earlier frontend-only or permission proposals below are historical. Current scope, updated owner/admin/worker permissions and limits are documented in [backend implementation](../backend-implementation.md).
 This describes future implementation, not running services. Preserve the frontend-first scope until backend work is requested. The [development plan](../development-plan.md) contains detailed business rules and acceptance criteria.
 
 ## Web and server boundary

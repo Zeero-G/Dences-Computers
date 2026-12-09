@@ -1,21 +1,25 @@
-# Architecture and business diagrams
+# System and business diagrams
 
-Only the first diagram is implemented. The remaining diagrams describe the proposed connected phase, not live APIs or services. Mermaid blocks render in compatible Markdown viewers; editable `.mmd` sources are alongside this file.
+Updated 9 December 2026. The current diagram describes the implemented single application. Target architecture and offline synchronization describe a future distributed installation. Order flow describes the intended staff process, supported by request review, paid-bill linkage and fulfilment states; there is no automatic bank or courier integration.
 
-## Current frontend
+## Current connected application
 
 [Mermaid source](current-system.mmd)
 
 ```mermaid
 flowchart LR
-  customer["Customer browser on phone or PC"] -->|"GET pages and assets"| preview["Static frontend server on port 3000"]
-  preview --> exportFiles["Next.js exported pages and bundled demo products"]
-  customer --> browserState["Local cart and saved items"]
-  customer --> ephemeral["Temporary contact and receipt selection"]
-  customer --> documents["Preview text download or print"]
+  customer["Customer browser"] --> web["Next.js web and API server"]
+  worker["Worker billing and orders"] --> web
+  owner["Owner inventory and money"] --> web
+  admin["Admin accounts and activity"] --> web
+  web --> auth["Better Auth and role or shop policy"]
+  auth --> modules["TypeScript business modules"]
+  modules --> db[("PostgreSQL business data and private evidence")]
+  modules --> outbox["Durable events awaiting future synchronization"]
+  web --> printing["Bill PDF or printer and Code 128 labels"]
 ```
 
-## Proposed connected system
+## Future distributed shop architecture
 
 [Mermaid source](target-system.mmd)
 
@@ -37,7 +41,7 @@ flowchart TB
   phoneHost -->|"Ordered idempotent events"| modules
 ```
 
-## Proposed customer order flow
+## Customer order process
 
 [Mermaid source](order-flow.mmd)
 
@@ -59,7 +63,7 @@ flowchart TD
   delivery --> handover["Record handover and completion"]
 ```
 
-## Proposed offline billing and sync
+## Future offline synchronization
 
 [Mermaid source](offline-sync.mmd)
 
@@ -82,5 +86,3 @@ sequenceDiagram
     localHost->>localDb: Mark event delivered
   end
 ```
-
-Offline billing assumes the local host and LAN remain powered. Cloud requests cannot finalize stock allocation without the shop authority. Uploading a receipt does not mark payment verified. Printing or retrying synchronization must not create another sale.

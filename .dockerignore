@@ -1,0 +1,14 @@
+**/node_modules
+**/.next
+**/out
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.local
+.impeccable
+.taste-skill
+assets
+**/test-results
+backend/src/generated

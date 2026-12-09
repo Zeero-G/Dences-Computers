@@ -1,0 +1,247 @@
+generator client {
+  provider = "prisma-client"
+  output = "../src/generated/prisma"
+}
+datasource db {
+  provider = "postgresql"
+}
+model User {
+  id String @id
+  name String
+  email String @unique
+  emailVerified Boolean @default(false)
+  image String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  role String @default("worker")
+  shopId String?
+  disabled Boolean @default(false)
+  sessions Session[]
+  accounts Account[]
+}
+model Session {
+  id String @id
+  expiresAt DateTime
+  token String @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([userId])
+}
+model Account {
+  id String @id
+  accountId String
+  providerId String
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  accessToken String?
+  refreshToken String?
+  idToken String?
+  accessTokenExpiresAt DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope String?
+  password String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([providerId,accountId])
+  @@index([userId])
+}
+model Verification {
+  id String @id
+  identifier String
+  value String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([identifier])
+}
+model RateLimit {
+  id String @id @default(cuid())
+  key String @unique
+  count Int
+  lastRequest BigInt
+}
+model Shop {
+  id String @id
+  name String
+  address String
+  phone String @default("")
+  billSequence Int @default(0)
+  products Product[]
+  sales Sale[]
+}
+model Product {
+  id String @id @default(cuid())
+  shopId String
+  shop Shop @relation(fields:[shopId],references:[id])
+  name String
+  brand String
+  category String
+  condition String
+  barcode String @unique
+  serialized Boolean @default(false)
+  sellingPrice Int
+  lowStock Int @default(3)
+  published Boolean @default(false)
+  image String @default("placeholder.svg")
+  summary String @default("")
+  color String @default("")
+  warranty String @default("No warranty")
+  specs Json @default("[]")
+  createdAt DateTime @default(now())
+  lots StockLot[]
+  units StockUnit[]
+  movements StockMovement[]
+  @@index([shopId])
+}
+model StockLot {
+  id String @id @default(cuid())
+  productId String
+  product Product @relation(fields:[productId],references:[id])
+  quantity Int
+  remaining Int
+  unitCost Int
+  supplier String @default("")
+  reference String @default("")
+  operationId String @unique
+  createdAt DateTime @default(now())
+  units StockUnit[]
+  @@index([productId,createdAt])
+}
+model StockUnit {
+  id String @id @default(cuid())
+  productId String
+  product Product @relation(fields:[productId],references:[id])
+  lotId String
+  lot StockLot @relation(fields:[lotId],references:[id])
+  barcode String @unique
+  serial String @unique
+  imei String? @unique
+  imei2 String? @unique
+  sold Boolean @default(false)
+  saleId String?
+  @@index([productId,sold])
+}
+model StockMovement {
+  id String @id @default(cuid())
+  productId String
+  product Product @relation(fields:[productId],references:[id])
+  actorId String
+  quantity Int
+  reason String
+  reference String
+  createdAt DateTime @default(now())
+}
+model Sale {
+  id String @id @default(cuid())
+  shopId String
+  shop Shop @relation(fields:[shopId],references:[id])
+  number String @unique
+  operationId String @unique
+  requestHash String
+  actorId String
+  customer String @default("")
+  phone String @default("")
+  status String @default("UNPAID")
+  total Int
+  cost Int @default(0)
+  paymentMethod String?
+  paymentReference String @default("")
+  paidAt DateTime?
+  createdAt DateTime @default(now())
+  shopSnapshot Json
+  lines SaleLine[]
+}
+model SaleLine {
+  id String @id @default(cuid())
+  saleId String
+  sale Sale @relation(fields:[saleId],references:[id])
+  productId String
+  name String
+  barcode String
+  quantity Int
+  unitPrice Int
+  catalogPrice Int
+  warranty String
+  condition String
+  unitIds Json @default("[]")
+  identifiers Json @default("[]")
+}
+model CustomerRequest {
+  id String @id @default(cuid())
+  number String @unique
+  operationId String @unique
+  requestHash String
+  kind String
+  name String
+  phone String
+  email String @default("")
+  address String @default("")
+  delivery String @default("")
+  message String @default("")
+  paymentReference String @default("")
+  evidence Bytes?
+  evidenceType String?
+  evidenceName String?
+  status String @default("NEW")
+  saleId String?
+  lines Json
+  createdAt DateTime @default(now())
+}
+model Employee {
+  id String @id @default(cuid())
+  shopId String
+  name String
+  monthlySalary Int
+  active Boolean @default(true)
+  payments SalaryPayment[]
+}
+model SalaryPayment {
+  id String @id @default(cuid())
+  employeeId String
+  employee Employee @relation(fields:[employeeId],references:[id])
+  period String
+  amount Int
+  method String
+  reference String @default("")
+  actorId String
+  operationId String @unique
+  createdAt DateTime @default(now())
+  @@unique([employeeId,period])
+}
+model Expense {
+  id String @id @default(cuid())
+  shopId String
+  title String
+  amount Int
+  method String
+  reference String @default("")
+  actorId String
+  operationId String @unique
+  createdAt DateTime @default(now())
+}
+model AuditEvent {
+  id String @id @default(cuid())
+  actorId String
+  action String
+  entityId String
+  details Json
+  createdAt DateTime @default(now())
+}
+model OutboxEvent {
+  id String @id @default(cuid())
+  shopId String
+  kind String
+  entityId String
+  payload Json
+  createdAt DateTime @default(now())
+  deliveredAt DateTime?
+}
+model ProductImage {
+  id String @id
+  data Bytes
+  mime String
+}

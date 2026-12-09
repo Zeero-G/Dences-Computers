@@ -4,3 +4,7 @@ useDefault = true
 [[allowlists]]
 description = "Generated artifacts and installed packages; original application files remain in scope"
 paths = ['''(^|/)node_modules/''', '''(^|/)\.next/''', '''(^|/)out/''', '''(^|/)\.taste-skill/inspect/''', '''(^|/)\.impeccable/review/''']
+
+[[allowlists]]
+description = "Private local development database and generated ORM client; not source or deployment input"
+paths = ['''(^|/)\.local/''', '''(^|/)backend/src/generated/''']

@@ -1,22 +1,40 @@
-FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS dependencies
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS dependencies
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY backend/package.json backend/package-lock.json ./backend/
+COPY frontend/package.json frontend/package-lock.json ./frontend/
+RUN npm --prefix backend ci && npm --prefix frontend ci
 
-FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS builder
-WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
-COPY --from=dependencies /app/node_modules ./node_modules
-COPY . .
-RUN npm run build
+FROM dependencies AS builder
+COPY backend ./backend
+COPY frontend ./frontend
+RUN npm --prefix backend run generate && npm --prefix frontend run build
 
-FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS runtime
+FROM dependencies AS development
+COPY backend ./backend
+COPY frontend ./frontend
+RUN npm --prefix backend run generate && mkdir -p /app/frontend/.next && chown -R node:node /app
+USER node
+WORKDIR /app/frontend
+EXPOSE 3000
+CMD ["npm", "run", "dev"]
+
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS migrator
+WORKDIR /app/backend
+COPY --from=dependencies /app/backend/node_modules ./node_modules
+COPY backend/package.json ./package.json
+COPY backend/scripts/migrate.ts ./scripts/migrate.ts
+COPY backend/prisma/migrations ./prisma/migrations
+USER node
+CMD ["node_modules/.bin/tsx", "scripts/migrate.ts"]
+
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS runtime
 WORKDIR /app
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
-COPY --from=builder --chown=node:node /app/out ./out
-COPY --chown=node:node scripts/serve.mjs ./scripts/serve.mjs
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 NEXT_TELEMETRY_DISABLED=1
+COPY --from=builder --chown=node:node /app/frontend/.next/standalone ./
+COPY --from=builder --chown=node:node /app/frontend/.next/static ./frontend/.next/static
+COPY --from=builder --chown=node:node /app/frontend/public ./frontend/public
 USER node
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["node", "-e", "fetch('http://127.0.0.1:3000/healthz',{signal:AbortSignal.timeout(3000)}).then(async r=>{const b=await r.json();process.exit(r.ok&&b.status==='ok'&&b.service==='frontend'?0:1)}).catch(()=>process.exit(1))"]
-CMD ["node", "scripts/serve.mjs"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD ["node", "-e", "fetch('http://127.0.0.1:3000/api/business/health',{signal:AbortSignal.timeout(3000)}).then(async r=>{const b=await r.json();process.exit(r.ok&&b.status==='ok'&&b.service==='dences'?0:1)}).catch(()=>process.exit(1))"]
+CMD ["node", "frontend/server.js"]

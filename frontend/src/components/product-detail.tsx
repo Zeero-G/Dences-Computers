@@ -10,13 +10,13 @@ import {
   Truck,
 } from "lucide-react";
 import { useState } from "react";
-import { money, products, type Product } from "@/lib/products";
+import { money, type Product } from "@/lib/products";
 import { useStore } from "./store-provider";
 import { ProductCard } from "./product-card";
 
 export function ProductDetail({ product: p }: { product: Product }) {
   const [image, setImage] = useState(p.image);
-  const { saved, toggleSaved, add } = useStore();
+  const { saved, toggleSaved, add, products } = useStore();
   const isSaved = saved.includes(p.id);
   return (
     <div className="container detail-page">
@@ -36,7 +36,7 @@ export function ProductDetail({ product: p }: { product: Product }) {
               {p.condition === "Used" ? "Pre-owned" : "Brand new"}
             </span>
             <img
-              src={`/products/${image}`}
+              src={image.startsWith("/") ? image : `/products/${image}`}
               alt={p.name}
               width="650"
               height="580"
@@ -74,7 +74,9 @@ export function ProductDetail({ product: p }: { product: Product }) {
           <p className="detail-description">{p.summary}</p>
           <div className="detail-price">
             <strong>{money(p.price)}</strong>
-            <span>Sample price · Confirm with shop</span>
+            <span>
+              {p.available > 0 ? `${p.available} available` : "Out of stock"}
+            </span>
           </div>
           <div className="color-selection">
             <span>
@@ -90,7 +92,11 @@ export function ProductDetail({ product: p }: { product: Product }) {
             ))}
           </dl>
           <div className="detail-actions">
-            <button className="button primary" onClick={() => add(p.id)}>
+            <button
+              className="button primary"
+              disabled={p.available < 1}
+              onClick={() => add(p.id)}
+            >
               <ShoppingBag size={19} />
               Add to cart
               <ArrowRight size={18} />
@@ -119,9 +125,8 @@ export function ProductDetail({ product: p }: { product: Product }) {
             </div>
           </div>
           <p className="detail-disclaimer">
-            Demonstration listing. The shop will confirm the exact
-            configuration, condition, availability, and warranty before an order
-            is accepted.
+            Availability is checked again before order acceptance. Warranty
+            terms shown above apply to this item.
           </p>
         </div>
       </div>

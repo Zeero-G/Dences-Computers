@@ -1,0 +1,690 @@
+import { createHash, randomUUID, randomInt } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
+import { database } from "../lib/db.ts";
+import {
+  BusinessError,
+  manager,
+  shopAccess,
+  type Actor,
+} from "../lib/policy.ts";
+import * as v from "../lib/validation.ts";
+import type { Prisma, PrismaClient } from "../generated/prisma/client.ts";
+import type { z } from "zod";
+
+type Tx = Prisma.TransactionClient;
+const json = (value: unknown) =>
+  JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+const hash = (value: unknown) =>
+  createHash("sha256").update(JSON.stringify(value)).digest("hex");
+// Numeric payload compresses in Code 128, keeping 50 mm labels scannable.
+export const freshBarcode = () =>
+  `D${String(randomInt(0, 1_000_000_000_000)).padStart(12, "0")}`;
+export async function atomic<T>(
+  work: (tx: Tx) => Promise<T>,
+  db: PrismaClient = database(),
+): Promise<T> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      return await db.$transaction(work, {
+        isolationLevel: "Serializable",
+        timeout: 20000,
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code !== "P2034" || attempt === 3)
+        throw error;
+    }
+  }
+  throw new BusinessError("Concurrent update; retry this operation", 409);
+}
+async function event(
+  tx: Tx,
+  actor: Actor,
+  action: string,
+  entityId: string,
+  details: unknown,
+  shopId?: string,
+) {
+  await tx.auditEvent.create({
+    data: { actorId: actor.id, action, entityId, details: json(details) },
+  });
+  if (shopId)
+    await tx.outboxEvent.create({
+      data: { shopId, kind: action, entityId, payload: json(details) },
+    });
+}
+export async function shops(actor?: Actor) {
+  return database().shop.findMany({
+    where: actor?.role === "worker" ? { id: actor.shopId ?? "denied" } : {},
+    orderBy: { id: "asc" },
+  });
+}
+export async function catalogue() {
+  const rows = await database().product.findMany({
+    where: { published: true },
+    include: { lots: { select: { remaining: true } } },
+    orderBy: { createdAt: "desc" },
+  });
+  return rows.map((p) => ({
+    id: p.id,
+    name: p.name,
+    brand: p.brand,
+    category: p.category,
+    condition: p.condition,
+    price: p.sellingPrice / 100,
+    image: p.image,
+    summary: p.summary,
+    color: p.color,
+    warranty: p.warranty,
+    specs: p.specs,
+    available: p.lots.reduce((s, l) => s + l.remaining, 0),
+    shopId: p.shopId,
+  }));
+}
+export async function inventory(actor: Actor, shopId: string) {
+  shopAccess(actor, shopId);
+  const rows = await database().product.findMany({
+    where: { shopId },
+    include: {
+      lots: true,
+      units: {
+        where: { sold: false },
+        select: {
+          id: true,
+          barcode: true,
+          serial: true,
+          imei: true,
+          imei2: true,
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return rows.map(({ lots, ...p }) => ({
+    ...p,
+    available: lots.reduce((s, l) => s + l.remaining, 0),
+    ...(["owner", "admin"].includes(actor.role)
+      ? {
+          stockValue: lots.reduce((s, l) => s + l.remaining * l.unitCost, 0),
+          lots,
+        }
+      : {}),
+  }));
+}
+export async function saveProduct(
+  actor: Actor,
+  input: unknown,
+  productId?: string,
+) {
+  manager(actor);
+  const data = v.productInput.parse(input);
+  shopAccess(actor, data.shopId);
+  return atomic(async (tx) => {
+    if (!(await tx.shop.findUnique({ where: { id: data.shopId } })))
+      throw new BusinessError("Shop not found", 404);
+    if (productId) {
+      const current = await tx.product.findUniqueOrThrow({
+        where: { id: productId },
+      });
+      if (
+        current.shopId !== data.shopId ||
+        current.serialized !== data.serialized ||
+        (data.barcode && current.barcode !== data.barcode)
+      )
+        throw new BusinessError(
+          "Shop, tracking method and barcode cannot change after creation",
+        );
+    }
+    const p = productId
+      ? await tx.product.update({ where: { id: productId }, data })
+      : await tx.product.create({
+          data: { ...data, barcode: data.barcode ?? freshBarcode() },
+        });
+    await event(
+      tx,
+      actor,
+      productId ? "PRODUCT_UPDATED" : "PRODUCT_CREATED",
+      p.id,
+      data,
+      data.shopId,
+    );
+    return p;
+  });
+}
+export async function receiveStock(actor: Actor, input: unknown) {
+  manager(actor);
+  const data = v.stockInput.parse(input);
+  return atomic(async (tx) => {
+    const p = await tx.product.findUniqueOrThrow({
+      where: { id: data.productId },
+    });
+    shopAccess(actor, p.shopId);
+    const prior = await tx.stockLot.findUnique({
+      where: { operationId: data.operationId },
+    });
+    if (prior) {
+      if (
+        prior.productId !== data.productId ||
+        prior.quantity !== data.quantity ||
+        prior.unitCost !== data.unitCost ||
+        prior.supplier !== data.supplier ||
+        prior.reference !== data.reference
+      )
+        throw new BusinessError(
+          "This receiving reference was already used with different details",
+          409,
+        );
+      const units = await tx.stockUnit.findMany({
+        where: { lotId: prior.id },
+        orderBy: { serial: "asc" },
+      });
+      if (
+        hash(
+          units.map((u) => ({
+            serial: u.serial,
+            imei: u.imei ?? undefined,
+            imei2: u.imei2 ?? undefined,
+          })),
+        ) !==
+        hash([...data.units].sort((a, b) => a.serial.localeCompare(b.serial)))
+      )
+        throw new BusinessError(
+          "This receiving reference has different device identifiers",
+          409,
+        );
+      return { ...prior, units };
+    }
+    if (
+      (p.serialized && data.units.length !== data.quantity) ||
+      (!p.serialized && data.units.length)
+    )
+      throw new BusinessError(
+        "Serialized products need one identifier row per item; quantity products must not include device rows",
+      );
+    const identifiers = data.units.flatMap((u) =>
+      [u.imei, u.imei2].filter(Boolean),
+    );
+    if (new Set(identifiers).size !== identifiers.length)
+      throw new BusinessError("Duplicate IMEI in received items");
+    if (
+      identifiers.length &&
+      (await tx.stockUnit.count({
+        where: {
+          OR: [
+            { imei: { in: identifiers as string[] } },
+            { imei2: { in: identifiers as string[] } },
+          ],
+        },
+      }))
+    )
+      throw new BusinessError("IMEI already exists", 409);
+    const lot = await tx.stockLot.create({
+      data: {
+        productId: p.id,
+        quantity: data.quantity,
+        remaining: data.quantity,
+        unitCost: data.unitCost,
+        supplier: data.supplier,
+        reference: data.reference,
+        operationId: data.operationId,
+      },
+    });
+    for (const u of data.units)
+      await tx.stockUnit.create({
+        data: { ...u, barcode: freshBarcode(), productId: p.id, lotId: lot.id },
+      });
+    await tx.stockMovement.create({
+      data: {
+        productId: p.id,
+        actorId: actor.id,
+        quantity: data.quantity,
+        reason: "RECEIVED",
+        reference: lot.id,
+      },
+    });
+    await event(tx, actor, "STOCK_RECEIVED", lot.id, data, p.shopId);
+    return {
+      ...lot,
+      units: await tx.stockUnit.findMany({ where: { lotId: lot.id } }),
+    };
+  });
+}
+async function allocate(tx: Tx, actor: Actor, saleId: string) {
+  const sale = await tx.sale.findUniqueOrThrow({
+    where: { id: saleId },
+    include: { lines: true },
+  });
+  let cost = 0;
+  for (const line of [...sale.lines].sort((a, b) =>
+    a.productId.localeCompare(b.productId),
+  )) {
+    const p = await tx.product.findUniqueOrThrow({
+      where: { id: line.productId },
+    });
+    const selected = line.unitIds as string[];
+    const units = p.serialized
+      ? await tx.stockUnit.findMany({
+          where: {
+            productId: p.id,
+            sold: false,
+            ...(selected.length ? { id: { in: selected } } : {}),
+          },
+          orderBy: { id: "asc" },
+          take: line.quantity,
+          include: { lot: true },
+        })
+      : [];
+    if (p.serialized && units.length !== line.quantity)
+      throw new BusinessError(`${p.name}: not enough available devices`, 409);
+    if (p.serialized) {
+      for (const u of units) {
+        if (
+          !(
+            await tx.stockUnit.updateMany({
+              where: { id: u.id, sold: false },
+              data: { sold: true, saleId },
+            })
+          ).count
+        )
+          throw new BusinessError("Device already sold", 409);
+        if (
+          !(
+            await tx.stockLot.updateMany({
+              where: { id: u.lotId, remaining: { gte: 1 } },
+              data: { remaining: { decrement: 1 } },
+            })
+          ).count
+        )
+          throw new BusinessError("Stock changed; retry", 409);
+        cost += u.lot.unitCost;
+      }
+      await tx.saleLine.update({
+        where: { id: line.id },
+        data: {
+          unitIds: units.map((u) => u.id),
+          identifiers: units.map((u) => ({
+            serial: u.serial,
+            imei: u.imei,
+            imei2: u.imei2,
+          })),
+        },
+      });
+    } else {
+      let left = line.quantity;
+      const lots = await tx.stockLot.findMany({
+        where: { productId: p.id, remaining: { gt: 0 } },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      });
+      for (const lot of lots) {
+        const quantity = Math.min(left, lot.remaining);
+        if (
+          !(
+            await tx.stockLot.updateMany({
+              where: { id: lot.id, remaining: { gte: quantity } },
+              data: { remaining: { decrement: quantity } },
+            })
+          ).count
+        )
+          throw new BusinessError("Stock changed; retry", 409);
+        cost += quantity * lot.unitCost;
+        left -= quantity;
+        if (!left) break;
+      }
+      if (left) throw new BusinessError(`${p.name}: insufficient stock`, 409);
+    }
+    await tx.stockMovement.create({
+      data: {
+        productId: p.id,
+        actorId: actor.id,
+        quantity: -line.quantity,
+        reason: "SALE",
+        reference: saleId,
+      },
+    });
+  }
+  if (!Number.isSafeInteger(cost) || cost > 2147483647)
+    throw new BusinessError("Sale is too large; split into separate bills");
+  await tx.sale.update({
+    where: { id: saleId },
+    data: { cost, status: "PAID", paidAt: new Date() },
+  });
+  await event(
+    tx,
+    actor,
+    "SALE_PAID",
+    saleId,
+    { number: sale.number, total: sale.total },
+    sale.shopId,
+  );
+}
+export async function createSale(actor: Actor, input: unknown) {
+  const data = v.saleInput.parse(input);
+  shopAccess(actor, data.shopId);
+  if (
+    data.paid &&
+    (!data.method || (data.method !== "CASH" && !data.reference))
+  )
+    throw new BusinessError(
+      "Choose payment method and record the card/transfer reference",
+    );
+  const requestHash = hash(data);
+  const saleId = await atomic(async (tx) => {
+    const prior = await tx.sale.findUnique({
+      where: { operationId: data.operationId },
+    });
+    if (prior) {
+      if (prior.requestHash !== requestHash || prior.shopId !== data.shopId)
+        throw new BusinessError(
+          "Billing reference reused with different details",
+          409,
+        );
+      return prior.id;
+    }
+    const shop = await tx.shop.update({
+      where: { id: data.shopId },
+      data: { billSequence: { increment: 1 } },
+    });
+    const used = new Set<string>();
+    const lines = [];
+    for (const l of data.lines) {
+      const unit = await tx.stockUnit.findUnique({
+        where: { barcode: l.barcode },
+        include: { product: true },
+      });
+      const p =
+        unit?.product ??
+        (await tx.product.findUnique({ where: { barcode: l.barcode } }));
+      if (!p || p.shopId !== data.shopId)
+        throw new BusinessError(`Barcode ${l.barcode} is not in this shop`);
+      if (unit && used.has(unit.id))
+        throw new BusinessError("This device is already on the bill");
+      if (unit) used.add(unit.id);
+      if (unit && (unit.sold || l.quantity !== 1))
+        throw new BusinessError(
+          "This device was sold, or its quantity is not one",
+          409,
+        );
+      const unitPrice = l.unitPrice ?? p.sellingPrice;
+      lines.push({
+        productId: p.id,
+        name: p.name,
+        barcode: l.barcode,
+        quantity: l.quantity,
+        unitPrice,
+        catalogPrice: p.sellingPrice,
+        warranty: p.warranty,
+        condition: p.condition,
+        unitIds: unit ? [unit.id] : [],
+      });
+    }
+    const total = lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
+    if (!Number.isSafeInteger(total) || total > 2147483647 || total < 1)
+      throw new BusinessError(
+        "Bill total must be positive and within the supported amount",
+      );
+    const sale = await tx.sale.create({
+      data: {
+        shopId: shop.id,
+        number: `${shop.id.toUpperCase()}-${String(shop.billSequence).padStart(7, "0")}`,
+        operationId: data.operationId,
+        requestHash,
+        actorId: actor.id,
+        customer: data.customer,
+        phone: data.phone,
+        total,
+        paymentMethod: data.paid ? data.method : null,
+        paymentReference: data.paid ? data.reference : "",
+        shopSnapshot: json({
+          name: shop.name,
+          address: shop.address,
+          phone: shop.phone,
+        }),
+        lines: { create: lines },
+      },
+    });
+    await event(
+      tx,
+      actor,
+      "BILL_CREATED",
+      sale.id,
+      { number: sale.number, lines },
+      shop.id,
+    );
+    if (data.paid) await allocate(tx, actor, sale.id);
+    return sale.id;
+  });
+  return getSale(actor, saleId);
+}
+export async function paySale(actor: Actor, saleId: string, input: unknown) {
+  const data = v.paymentInput.parse(input);
+  if (data.method !== "CASH" && !data.reference)
+    throw new BusinessError("Payment reference is required");
+  await atomic(async (tx) => {
+    const sale = await tx.sale.findUniqueOrThrow({ where: { id: saleId } });
+    shopAccess(actor, sale.shopId);
+    if (sale.status === "PAID") {
+      if (
+        sale.paymentMethod !== data.method ||
+        sale.paymentReference !== data.reference
+      )
+        throw new BusinessError(
+          "Bill already paid with different details",
+          409,
+        );
+      return;
+    }
+    if (sale.status !== "UNPAID")
+      throw new BusinessError("Only unpaid bills can receive payment", 409);
+    await tx.sale.update({
+      where: { id: saleId },
+      data: { paymentMethod: data.method, paymentReference: data.reference },
+    });
+    await allocate(tx, actor, saleId);
+  });
+  return getSale(actor, saleId);
+}
+export async function getSale(actor: Actor, saleId: string) {
+  const sale = await database().sale.findUniqueOrThrow({
+    where: { id: saleId },
+    include: { lines: true },
+  });
+  shopAccess(actor, sale.shopId);
+  const { cost, requestHash: _hash, ...safe } = sale;
+  return {
+    ...safe,
+    ...(["owner", "admin"].includes(actor.role)
+      ? { cost, profit: sale.total - cost }
+      : {}),
+  };
+}
+export async function sales(actor: Actor, shopId: string) {
+  shopAccess(actor, shopId);
+  const rows = await database().sale.findMany({
+    where: { shopId },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+    select: {
+      id: true,
+      number: true,
+      status: true,
+      total: true,
+      customer: true,
+      createdAt: true,
+      paymentMethod: true,
+    },
+  });
+  return rows;
+}
+export function reportStart(period: string, now = new Date()) {
+  if (!["all", "day", "week", "month", "year"].includes(period))
+    throw new BusinessError("Choose a valid report period");
+  if (period === "all") return undefined;
+  const colombo = new Date(now.getTime() + 330 * 60000);
+  if (period === "year") colombo.setUTCMonth(0, 1);
+  if (period === "month") colombo.setUTCDate(1);
+  if (period === "week")
+    colombo.setUTCDate(colombo.getUTCDate() - ((colombo.getUTCDay() + 6) % 7));
+  colombo.setUTCHours(0, 0, 0, 0);
+  return new Date(colombo.getTime() - 330 * 60000);
+}
+export async function finances(actor: Actor, shopId: string, period = "all") {
+  manager(actor);
+  shopAccess(actor, shopId);
+  const db = database();
+  const start = reportStart(period);
+  const range = start ? { gte: start } : undefined;
+  const [paid, expenses, salaries, employees, payments] = await Promise.all([
+    db.sale.aggregate({
+      where: { shopId, status: "PAID", paidAt: range },
+      _sum: { total: true, cost: true },
+      _count: true,
+    }),
+    db.expense.findMany({
+      where: { shopId, createdAt: range },
+      orderBy: { createdAt: "desc" },
+    }),
+    db.salaryPayment.aggregate({
+      where: { employee: { shopId }, createdAt: range },
+      _sum: { amount: true },
+    }),
+    db.employee.findMany({ where: { shopId }, orderBy: { name: "asc" } }),
+    db.salaryPayment.findMany({
+      where: { employee: { shopId }, createdAt: range },
+      include: { employee: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+  const revenue = paid._sum.total ?? 0,
+    cost = paid._sum.cost ?? 0,
+    expenseTotal = expenses.reduce((s, e) => s + e.amount, 0),
+    salaryTotal = salaries._sum.amount ?? 0;
+  return {
+    revenue,
+    cost,
+    grossProfit: revenue - cost,
+    expenseTotal,
+    salaryTotal,
+    netProfit: revenue - cost - expenseTotal - salaryTotal,
+    paidBills: paid._count,
+    expenses,
+    employees,
+    payments,
+  };
+}
+export async function addEmployee(actor: Actor, input: unknown) {
+  manager(actor);
+  const data = v.employeeInput.parse(input);
+  shopAccess(actor, data.shopId);
+  return atomic(async (tx) => {
+    const row = await tx.employee.create({ data });
+    await event(tx, actor, "EMPLOYEE_CREATED", row.id, data);
+    return row;
+  });
+}
+export async function paySalary(actor: Actor, input: unknown) {
+  manager(actor);
+  const data = v.salaryInput.parse(input);
+  if (data.method !== "CASH" && !data.reference)
+    throw new BusinessError("Payment reference is required");
+  return atomic(async (tx) => {
+    const employee = await tx.employee.findUniqueOrThrow({
+      where: { id: data.employeeId },
+    });
+    shopAccess(actor, employee.shopId);
+    const prior = await tx.salaryPayment.findUnique({
+      where: { operationId: data.operationId },
+    });
+    if (prior) {
+      if (
+        prior.employeeId !== data.employeeId ||
+        prior.period !== data.period ||
+        prior.amount !== data.amount ||
+        prior.method !== data.method ||
+        prior.reference !== data.reference
+      )
+        throw new BusinessError("Salary payment reference reused", 409);
+      return prior;
+    }
+    const row = await tx.salaryPayment.create({
+      data: { ...data, actorId: actor.id },
+    });
+    await event(tx, actor, "SALARY_PAID", row.id, data, employee.shopId);
+    return row;
+  });
+}
+export async function addExpense(actor: Actor, input: unknown) {
+  manager(actor);
+  const data = v.expenseInput.parse(input);
+  shopAccess(actor, data.shopId);
+  return atomic(async (tx) => {
+    const prior = await tx.expense.findUnique({
+      where: { operationId: data.operationId },
+    });
+    if (prior) {
+      if (
+        prior.title !== data.title ||
+        prior.amount !== data.amount ||
+        prior.shopId !== data.shopId ||
+        prior.method !== data.method ||
+        prior.reference !== data.reference
+      )
+        throw new BusinessError("Expense reference reused", 409);
+      return prior;
+    }
+    const row = await tx.expense.create({
+      data: { ...data, actorId: actor.id },
+    });
+    await event(tx, actor, "EXPENSE_ADDED", row.id, data, data.shopId);
+    return row;
+  });
+}
+export async function saveShop(actor: Actor, input: unknown) {
+  manager(actor);
+  const data = v.shopInput.parse(input);
+  return atomic(async (tx) => {
+    const row = await tx.shop.update({ where: { id: data.id }, data });
+    await event(tx, actor, "SHOP_UPDATED", row.id, data);
+    return row;
+  });
+}
+export async function createStaff(actor: Actor, input: unknown) {
+  manager(actor);
+  const data = v.staffInput.parse(input);
+  if (actor.role !== "admin" && data.role !== "worker")
+    throw new BusinessError("Only admin can create owner/admin accounts", 403);
+  if (data.role === "worker" && !data.shopId)
+    throw new BusinessError("Assign a shop to the worker");
+  const password = await hashPassword(data.password);
+  return atomic(async (tx) => {
+    if (
+      data.shopId &&
+      !(await tx.shop.findUnique({ where: { id: data.shopId } }))
+    )
+      throw new BusinessError("Shop not found", 404);
+    const id = randomUUID();
+    const user = await tx.user.create({
+      data: {
+        id,
+        name: data.name,
+        email: data.email.toLowerCase(),
+        role: data.role,
+        shopId: data.shopId,
+        emailVerified: true,
+        accounts: {
+          create: {
+            id: randomUUID(),
+            accountId: id,
+            providerId: "credential",
+            password,
+          },
+        },
+      },
+      select: { id: true, name: true, email: true, role: true, shopId: true },
+    });
+    await event(tx, actor, "STAFF_CREATED", id, {
+      email: user.email,
+      role: user.role,
+      shopId: user.shopId,
+    });
+    return user;
+  });
+}

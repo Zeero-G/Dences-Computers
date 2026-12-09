@@ -12,10 +12,11 @@ import {
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
-import { products } from "@/lib/products";
+import { useStore } from "@/components/store-provider";
 import { ProductCard } from "@/components/product-card";
 
 export default function HomePage() {
+  const { products, loading, error, reload } = useStore();
   const [category, setCategory] = useState("All products");
   const reduce = useReducedMotion();
   const selection = products
@@ -55,7 +56,7 @@ export default function HomePage() {
           </span>
           <motion.img
             src="/products/macbook.webp"
-            alt="Sample MacBook Pro laptop"
+            alt="Laptop illustration"
             width="650"
             height="500"
             initial={false}
@@ -64,10 +65,7 @@ export default function HomePage() {
           />
           <div className="hero-product-caption">
             <span>Make room for your next idea.</span>
-            <Link
-              href="/product/macbook-pro"
-              aria-label="Explore the MacBook Pro"
-            >
+            <Link href="/shop?category=Laptops" aria-label="Explore laptops">
               <ArrowUpRight size={24} />
             </Link>
           </div>
@@ -147,15 +145,24 @@ export default function HomePage() {
           ))}
         </div>
         <p className="sample-caption">
-          A look at what’s possible. These are sample listings; prices and
-          availability will be confirmed by the shop.
+          {loading
+            ? "Loading the collection…"
+            : error ||
+              (products.length
+                ? "Availability is checked again when your order is confirmed."
+                : "Our catalogue is being updated. Please check back soon.")}
+          {error && (
+            <button className="text-link" onClick={reload}>
+              Try again
+            </button>
+          )}
         </p>
       </section>
       <section className="container split-feature">
         <div className="preowned-visual">
           <img
             src="/products/iphone-2.webp"
-            alt="Sample pre-owned iPhone"
+            alt="Phone illustration"
             width="520"
             height="420"
             loading="lazy"

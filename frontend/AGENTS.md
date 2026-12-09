@@ -1,6 +1,6 @@
 # Frontend instructions
 
-Read the project-wide ../AGENTS.md, ../PRODUCT.md and ../DESIGN.md first. This directory owns package.json, package-lock.json, source, public assets, tests and the export server. Run npm ci here, or npm run setup from the project root. Root task aliases are documented in ../README.md. Build before the root HTTP smoke test. Backend operations are deferred; keep demo boundaries explicit.
+Read the project-wide ../AGENTS.md, ../PRODUCT.md and ../DESIGN.md first. This directory owns package.json, package-lock.json, source, public assets, tests and the export server. Run npm ci here, or npm run setup from the project root. Root task aliases are documented in ../README.md. Build before the root HTTP smoke test. The connected phase is authorized: use the existing API services, no hardcoded sample products. Keep costs off worker/public responses. Staff route visibility is a UX aid, not authorization. Use operation-id.ts for retry keys so plain-HTTP LAN browsers work.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

@@ -28,7 +28,11 @@ export function ProductCard({
           aria-label={`View ${product.name}`}
         >
           <img
-            src={`/products/${product.image}`}
+            src={
+              product.image.startsWith("/")
+                ? product.image
+                : `/products/${product.image}`
+            }
             alt={product.name}
             width="350"
             height="280"
@@ -70,6 +74,7 @@ export function ProductCard({
           <strong>{money(product.price)}</strong>
           <button
             className="add-button"
+            disabled={product.available < 1}
             onClick={() => add(product.id)}
             aria-label={`Add ${product.name} to cart`}
           >

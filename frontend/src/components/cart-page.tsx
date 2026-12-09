@@ -11,10 +11,10 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useStore } from "./store-provider";
-import { byId, money } from "@/lib/products";
+import { money } from "@/lib/products";
 
 export function CartPage() {
-  const { cart, setQuantity } = useStore();
+  const { cart, setQuantity, byId } = useStore();
   const total = cart.reduce(
     (sum, line) => sum + (byId(line.id)?.price ?? 0) * line.quantity,
     0,
@@ -49,12 +49,17 @@ export function CartPage() {
         <div className="cart-layout">
           <div className="cart-items">
             {cart.map((line) => {
-              const p = byId(line.id)!;
+              const p = byId(line.id);
+              if (!p) return null;
               return (
                 <article className="cart-item" key={p.id}>
                   <Link href={`/product/${p.id}`} className="cart-item-image">
                     <img
-                      src={`/products/${p.image}`}
+                      src={
+                        p.image.startsWith("/")
+                          ? p.image
+                          : `/products/${p.image}`
+                      }
                       alt={p.name}
                       width="160"
                       height="150"
@@ -67,7 +72,7 @@ export function CartPage() {
                     <Link href={`/product/${p.id}`}>
                       <h2>{p.name}</h2>
                     </Link>
-                    <p>{p.specs[0][1]}</p>
+                    <p>{p.specs[0]?.[1] ?? p.brand}</p>
                     <div className="quantity-control">
                       <button
                         aria-label={`Decrease ${p.name} quantity`}
@@ -121,8 +126,7 @@ export function CartPage() {
               <strong>{money(total)}</strong>
             </div>
             <p>
-              Sample prices. The shop confirms availability, delivery, and the
-              final total.
+              The shop confirms availability, delivery, and the final total.
             </p>
             <Link href="/checkout" className="button primary">
               Continue to order request <ArrowRight size={18} />

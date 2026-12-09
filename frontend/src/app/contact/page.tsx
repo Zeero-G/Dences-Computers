@@ -15,11 +15,11 @@ export default function Contact() {
           {[
             [
               "Can I pay directly on this website?",
-              "There is no card payment gateway. The planned ordering flow uses contact with the shop or bank-payment evidence that staff review. This preview does not take payments.",
+              "There is no card payment gateway. Orders use contact with the shop or bank-payment evidence that staff review. Uploading a receipt does not verify payment.",
             ],
             [
               "Can I ask for a quotation first?",
-              "Yes. Select products or describe the setup you need, then create a quotation request. The shop will confirm actual specifications, availability, and pricing when the connected service is ready.",
+              "Yes. Select products or describe the setup you need, then create a quotation request. The shop will confirm actual specifications, availability, and pricing before accepting your order.",
             ],
             [
               "Do all products include a warranty?",
@@ -27,7 +27,7 @@ export default function Contact() {
             ],
             [
               "How do delivery and pickup work?",
-              "The shop will confirm delivery availability, charges, or the pickup location before accepting an order. Delivery rates and shop contact details have not been added to this preview.",
+              "The shop will confirm delivery availability, charges, or the pickup location before accepting an order.",
             ],
           ].map(([question, answer]) => (
             <details key={question}>

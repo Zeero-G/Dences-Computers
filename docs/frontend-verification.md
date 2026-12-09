@@ -1,5 +1,6 @@
 # Frontend verification — 9 November 2026
 
+> Status update, 9 December 2026: the connected inventory/billing/backend increment is now implemented. Earlier frontend-only or permission proposals below are historical. Current scope, updated owner/admin/worker permissions and limits are documented in [backend implementation](backend-implementation.md).
 ## Completed locally
 
 - Clean `npm ci` from the frontend lockfile input succeeded using Node 24.

@@ -103,7 +103,7 @@ components:
 
 The user-supplied angular white-on-black Dences logo anchors the approved monochrome ecommerce kit's adaptation to electronics. White pages, black actions, quiet grey image wells and contained product photography give devices and prices the strongest visual presence. Desktop layouts extend the mobile kit into a spacious customer storefront.
 
-The implemented system uses handcrafted CSS, local General Sans fonts, Lucide line icons and restrained Motion interactions. Shared customer components belong to this identity; the later protected ERP has no implemented visual system yet. This record describes the shipped frontend, without adding a new visual direction.
+The implemented system uses handcrafted CSS, local General Sans fonts, Lucide line icons and restrained Motion interactions. Customer and staff components share this identity; the staff workspace extends it with a fixed desktop sidebar, responsive navigation, readable tables and focused billing. This record describes the shipped frontend, without adding a new visual direction.
 
 **Key Characteristics:**
 
@@ -212,16 +212,22 @@ Toasts confirm local cart/saved interactions. Request success confirms a generat
 - **Do** preserve the supplied Dences logo and the approved monochrome kit adaptation.
 - **Do** reuse the existing CSS tokens and shared customer components before introducing variants.
 - **Do** retain keyboard focus, accessible icon labels, state semantics and reduced-motion support.
-- **Do** label sample products and prices and keep local-preview notices beside relevant actions.
+- **Do** show real database products and explicit loading/error/empty states. Keep payment evidence separate from verified payment.
 - **Do** use contained product imagery and test text at both catalogue densities.
 
 ### Don't:
 
 - **Don't** introduce a new accent palette, display font or decorative shadow language without an approved identity change.
 - **Don't** replace actual code values with framework defaults or an aspirational component-library stack.
-- **Don't** imply live stock, a sent request, an uploaded receipt, verified payment or a payment gateway in the preview.
-- **Don't** extend customer storefront rules into an invented ERP interface.
+- **Don't** claim a payment gateway or automatic payment verification. The connected forms now submit requests and evidence; show their actual result.
+- **Don't** expose acquisition costs or technical controls through worker layouts. Preserve the shared neutral identity in task-focused staff pages.
 
 ## Repository location
 
 This file remains the canonical shared design reference. Implemented components, styles, fonts and images now live under frontend/src/ and frontend/public/. frontend/DESIGN.md points here; the folder reorganization does not change the approved visual direction.
+
+## Connected workspace extension — December 2026
+
+The staff surface uses General Sans, white/neutral panels, compact monochrome actions, a desktop sidebar and an overflow navigation row on phones. Billing prioritizes a scanner/search workspace beside an editable bill; narrow widths stack them. Tables scroll within their own container. Managers have inline product/receiving forms, team, settings and financial sections. Workers receive selling-price operations; cost/finance controls are absent and server-enforced. Green marks successful/paid states, warm amber low stock, and red errors; text labels accompany all states.
+
+Bill documents use clean white paper, actual logo and snapshotted shop data, paid/unpaid text, identifiers/warranties and signature lines. Label sheets use 50 × 30 mm boxes and Code 128 with quiet zones; physical printer/scanner validation remains necessary. Printing hides controls. The initial admin sign-in and inventory screens were inspected in-browser; automated viewport resize capture was unavailable.

@@ -1,26 +1,82 @@
 name: dences
 services:
+  database:
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    environment:
+      POSTGRES_USER: dences
+      POSTGRES_DB: dences
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dences -d dences"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    # No published database port.
+  migrate:
+    image: dences-migrator:local
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: migrator
+    environment:
+      DATABASE_URL: postgresql://dences:${POSTGRES_PASSWORD:?Set a database password}@database:5432/dences
+    depends_on:
+      database:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+  bootstrap:
+    profiles: [maintenance]
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: builder
+    user: node
+    environment:
+      DATABASE_URL: postgresql://dences:${POSTGRES_PASSWORD:?Set a database password}@database:5432/dences
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Malan}
+    command: ["backend/node_modules/.bin/tsx", "backend/scripts/bootstrap.ts"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
   frontend:
     image: dences-frontend:local
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: frontend/Dockerfile
       target: runtime
     ports:
       - "${FRONTEND_BIND_ADDRESS:-0.0.0.0}:${FRONTEND_PORT:-3000}:3000"
     environment:
-      HOST: 0.0.0.0
+      HOSTNAME: 0.0.0.0
       PORT: "3000"
       NODE_ENV: production
+      DATABASE_URL: postgresql://dences:${POSTGRES_PASSWORD:?Set a database password}@database:5432/dences
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Set the public application origin}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Generate a strong authentication secret}
+      APP_ALLOWED_ORIGINS: ${APP_ALLOWED_ORIGINS:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     init: true
     restart: unless-stopped
     read_only: true
     tmpfs:
-      - /tmp:rw,noexec,nosuid,size=16m
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    pids_limit: 128
-    mem_limit: 256m
+      - /tmp:rw,noexec,nosuid,size=32m
+      - /app/frontend/.next/cache:rw,noexec,nosuid,size=64m,uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 512m
     cpus: 1.0
+volumes:
+  database:

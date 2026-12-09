@@ -1,10 +1,14 @@
-FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS development
+# Build from the repository root: docker build -f frontend/Dockerfile.dev .
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS development
 WORKDIR /app
-RUN chown node:node /app
-ENV NODE_ENV=development NEXT_TELEMETRY_DISABLED=1
-COPY --chown=node:node package.json package-lock.json ./
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY backend/package.json backend/package-lock.json ./backend/
+COPY frontend/package.json frontend/package-lock.json ./frontend/
+RUN npm --prefix backend ci && npm --prefix frontend ci
+COPY backend ./backend
+COPY frontend ./frontend
+RUN npm --prefix backend run generate && mkdir -p /app/frontend/.next && chown -R node:node /app
 USER node
-RUN npm ci && mkdir -p .next
-COPY --chown=node:node . .
+WORKDIR /app/frontend
 EXPOSE 3000
 CMD ["npm", "run", "dev"]

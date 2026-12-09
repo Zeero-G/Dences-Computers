@@ -1,5 +1,8 @@
-# Planned domain boundaries
+# Business modules
 
-`catalogue`, `inventory`, `purchasing`, `sales`, `orders`, `payments`, `fulfilment`, `after-sales`, `consignment`, `finance`, `identity`, `audit` and `sync` will hold business rules when implemented. These are module boundaries within a modular application, not a requirement to create a service for every noun.
+- business.ts: transactional catalogue, receiving, FIFO/serialized sales, payments, roles, salary/expense reports, team and settings.
+- requests.ts: public enquiries/orders, validated private evidence, paid-bill acceptance checks.
+- labels.ts: authorized Code 128 data and SVG generation.
+- images.ts: bounded authenticated photo upload and published-only image retrieval.
 
-Keep database transactions and stock authority in this layer; route handlers and UI components should not independently duplicate financial/stock rules.
+lib/ owns database/auth, validation and shared policy. Route handlers live in frontend/src/app/api/. See docs/backend-implementation.md for what is implemented and what remains future work.

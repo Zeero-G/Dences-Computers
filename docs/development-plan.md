@@ -1,5 +1,6 @@
 # Dences Computers & Mobile — development plan
 
+> Status update, 9 December 2026: the connected inventory/billing/backend increment is now implemented. Earlier frontend-only or permission proposals below are historical. Current scope, updated owner/admin/worker permissions and limits are documented in [backend implementation](backend-implementation.md).
 Prepared 9 November 2026, Asia/Colombo.
 
 The user has approved continuing with Dences branding and the supplied Figma kit. This document defines the broader build sequence and acceptance criteria. Subsequent user direction moved the customer frontend first: it is now implemented using sample data and local request previews. The ERP, backend, deployment, paid services and hosted CI enforcement remain deferred. See [frontend-verification.md](frontend-verification.md) for completed checks and outstanding visual recapture.

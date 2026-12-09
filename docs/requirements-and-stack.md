@@ -1,5 +1,6 @@
 # Dences Computers & Mobile — scope and stack recommendation
 
+> Status update, 9 December 2026: the connected inventory/billing/backend increment is now implemented. Earlier frontend-only or permission proposals below are historical. Current scope, updated owner/admin/worker permissions and limits are documented in [backend implementation](backend-implementation.md).
 Status: scope and technology recommendation. The customer frontend has now been implemented first, per the user's latest instruction, with sample data and local request previews. The ERP and backend remain deferred. See [development-plan.md](development-plan.md) for the broader development sequence and [frontend-verification.md](frontend-verification.md) for actual checks and verification limits. Offline billing and receipt printing, with later synchronization, remain requirements for the later shop system.
 
 ## Business
