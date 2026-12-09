@@ -9,27 +9,8 @@ export function inventoryTree(items: Item[], query = "") {
       storages: Map<string, Item[]>;
     }
   >();
-  const search = query.trim().toLowerCase();
   for (const item of items) {
-    const searchable = [
-      item.name,
-      item.groupName,
-      item.brand,
-      item.color,
-      item.storage,
-      item.category,
-      item.barcode,
-      ...item.units.flatMap((u) => [
-        u.barcode,
-        u.serial,
-        u.imei,
-        u.imei2,
-        u.osVersion,
-      ]),
-    ]
-      .join(" ")
-      .toLowerCase();
-    if (search && !searchable.includes(search)) continue;
+    if (!item.groupName || !matchesInventoryItem(item, query)) continue;
     const key = `${item.shopId}:${item.brand}:${item.groupName || item.id}`;
     const group = groups.get(key) ?? {
       key,
@@ -45,4 +26,27 @@ export function inventoryTree(items: Item[], query = "") {
   return Array.from(groups.values()).sort((a, b) =>
     a.name.localeCompare(b.name),
   );
+}
+
+export function matchesInventoryItem(item: Item, query = "") {
+  const search = query.trim().toLowerCase();
+  const searchable = [
+    item.name,
+    item.groupName,
+    item.brand,
+    item.color,
+    item.storage,
+    item.category,
+    item.barcode,
+    ...item.units.flatMap((u) => [
+      u.barcode,
+      u.serial,
+      u.imei,
+      u.imei2,
+      u.osVersion,
+    ]),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return !search || searchable.includes(search);
 }

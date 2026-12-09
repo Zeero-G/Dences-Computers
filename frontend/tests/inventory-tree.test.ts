@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inventoryTree } from "../src/lib/inventory-tree.ts";
+import {
+  inventoryTree,
+  matchesInventoryItem,
+} from "../src/lib/inventory-tree.ts";
 import type { Item } from "../src/lib/staff-api.ts";
 const item = (
   id: string,
@@ -50,4 +53,14 @@ test("device search finds a model by its unique QR identifier or IMEI", () => {
   assert.equal(inventoryTree(items, "DEVICE-a")[0]?.available, 1);
   assert.equal(inventoryTree(items, "123456789012345")[0]?.available, 2);
   assert.equal(inventoryTree(items, "not found").length, 0);
+});
+
+test("standalone inventory stays flat while grouped options use the tree", () => {
+  const standalone = { ...item("plain", "", "", 2), groupName: "" };
+  assert.equal(inventoryTree([standalone]).length, 0);
+  assert.equal(matchesInventoryItem(standalone, "DEVICE-plain"), true);
+  assert.equal(
+    inventoryTree([standalone, item("grouped", "128 GB", "Blue", 1)]).length,
+    1,
+  );
 });

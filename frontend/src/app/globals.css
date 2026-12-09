@@ -4139,3 +4139,13 @@ body:has(.label-page) {
   grid-column: 3;
   grid-row: 1;
 }
+.inventory-flat-table > h2 {
+  margin: 28px 0 16px;
+  font-size: 18px;
+}
+.inventory-flat-table .staff-unit {
+  flex-wrap: wrap;
+}
+.inventory-flat-table .staff-unit form {
+  flex-basis: 100%;
+}

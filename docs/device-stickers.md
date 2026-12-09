@@ -44,6 +44,10 @@ For a replacement label, deliberately enable **Include already printed stickers 
 
 Use a **2D QR-capable USB/Bluetooth keyboard scanner**. Scanning a phone QR into Billing identifies one exact device. A 1D-only barcode scanner cannot read QR. Existing Code 128 endpoints remain for old integrations.
 
+## Inventory layout
+
+Only items with grouped model options appear in the model → storage → colour tree. Standalone items stay in the always-visible Detailed product table and photo uploads section. That table has no tree or collapsed device lists; available device details and editing remain accessible. Search covers names, options, QR IDs and IMEIs. Deleted items is at the bottom, after the detailed table.
+
 ## Inventory deletion
 
 Owner/admin can Delete item in the tree or detailed table. It removes only that option from active inventory, website and new billing, preserving stock, costs, QR IDs and transactions. Deleted items → Restore item brings it back unpublished. Workers cannot delete/restore or view deleted records. Existing unpaid bills cannot take payment for deleted products until restored.

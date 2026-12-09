@@ -44,13 +44,12 @@ The dev image installs both lockfiles and generates Prisma. Source mounts includ
 docker compose build database frontend migrate
 docker build -f frontend/Dockerfile --target builder -t dences-builder:local .
 docker build -f frontend/Dockerfile.dev -t dences-development:local .
-docker pull postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
 npm run security:containers
 ```
 
 The checksum-pinned scanner audits the runtime, builder, development, migrator and PostgreSQL images, including unfixed High/Critical issues. It fetches fresh temporary advisory data, requires a supported nonempty schema, rejects future/old/expired data and fails on missing image/download/scan errors. It checks Docker access and 2 GiB free temporary space before downloads. No credentials or shared advisory cache are required.
 
-Dockerfile and Compose configuration validation was completed locally with synthetic values. Actual builds, startup/hardening and image vulnerability scans remain unverified because this account cannot access the daemon. Do not weaken socket permissions or claim a clean image scan. Hosted CI is configured to perform the container checks, but has not run here.
+Dockerfile and Compose configuration validation was completed locally with synthetic values. This account cannot access the local daemon. Hosted execution evidence is recorded below; a successful build does not imply a clean vulnerability scan.
 
 ## Container CI security repair — 9 December 2026
 
@@ -63,3 +62,5 @@ Containers use the SHA512-verified pnpm 10.34.9 self-contained installer. Its op
 `container-locks.mjs` translates existing npm overrides before importing each lockfile, then rejects any installed package version absent from that source npm lockfile. This specifically preserves the Prisma/Effect security override. Container installs do not automatically install optional peers. Builder, runtime, development, migrator and the actual upgraded database image remain scanned with fresh advisories, HIGH/CRITICAL failures and no ignore-unfixed/ignore-list exceptions. Rootless/local Docker validation is unavailable in this environment; hosted Container CI is the container execution evidence.
 
 Sources: [Node security release](https://nodejs.org/ja/blog/release/v24.24.0), [official Node image definitions](https://github.com/nodejs/docker-node), [pnpm import behavior](https://pnpm.io/cli/import), [pnpm release](https://github.com/pnpm/pnpm/releases/tag/v10.34.9), [Debian zlib tracking](https://security-tracker.debian.org/tracker/CVE-2023-45853). Apt/advisory data are deliberately moving security inputs, not byte-reproducible pins. For an existing PostgreSQL container volume, validate backups/restore and collation compatibility before switching its OS image; this change does not operate on live databases.
+
+Hosted verification at revision `7957ee42ff7d85578ee424a79dc79a2d6c926043`: [Frontend CI passed](https://github.com/Zeero-G/Dences-Computers/actions/runs/48327546680). [Container CI](https://github.com/Zeero-G/Dences-Computers/actions/runs/48327546673) built all images and passed startup/hardening/routes. The runtime scan reported zero Node package findings, but **50 HIGH Debian 13.8 OS findings**, with no fixed versions listed (including util-linux, ncurses, curl and perl). Container CI therefore remains blocked; no clean-container or release-ready claim is made. The scan loop now continues across all images and returns failure if any scan fails, so a runtime finding cannot hide builder/development/migrator/database results. Upstream OS remediation or a separately validated base-image migration is still required.

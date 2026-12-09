@@ -26,9 +26,14 @@ node scripts/check-advisory-db.mjs "$scanner_dir/cache/db"
 if [ "$#" -eq 0 ]; then
   set -- dences-frontend:local dences-builder:local dences-development:local dences-migrator:local dences-database:local
 fi
+scan_status=0
 for image in "$@"; do
   node scripts/check-advisory-db.mjs "$scanner_dir/cache/db"
-  "$scanner_dir/trivy" image --cache-dir "$scanner_dir/cache" --skip-db-update \
+  if ! "$scanner_dir/trivy" image --cache-dir "$scanner_dir/cache" --skip-db-update \
     --image-src docker --no-progress --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
-    --ignorefile /dev/null --timeout 10m "$image"
+    --ignorefile /dev/null --timeout 10m "$image"; then
+    printf 'Container audit failed: %s\n' "$image" >&2
+    scan_status=1
+  fi
 done
+exit "$scan_status"

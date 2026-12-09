@@ -28,6 +28,7 @@ export function InventoryTree({
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const groups = inventoryTree(items, query);
+  if (!groups.length) return null;
   return (
     <section
       className="inventory-tree"

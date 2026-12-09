@@ -5,6 +5,7 @@ import {
   readDeviceFields,
 } from "./device-fields";
 import { DEFAULT_MOBILE_TERMS } from "../../../backend/src/lib/billing-copy";
+import { matchesInventoryItem } from "@/lib/inventory-tree";
 import { InventoryTree } from "./inventory-tree";
 import { PhonePresetPicker, PhoneColorField } from "./phone-preset-picker";
 import { operationId } from "@/lib/operation-id";
@@ -135,6 +136,9 @@ export function StaffWorkspace() {
   const [shopId, setShopId] = useState("");
   const [tab, setTab] = useState("Billing");
   const [period, setPeriod] = useState("month");
+  const [editingInventoryUnit, setEditingInventoryUnit] = useState<
+    string | null
+  >(null);
   const [deletedItems, setDeletedItems] = useState<Item[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
@@ -896,43 +900,6 @@ export function StaffWorkspace() {
                 </button>
               )}
             </div>
-            {canManage && (
-              <details className="inventory-table-details">
-                <summary>Deleted items ({deletedItems.length})</summary>
-                <p className="staff-hint">
-                  Deleted items are unavailable for sales and hidden from the
-                  website. Stock and history remain recorded. Restoring keeps
-                  the item unpublished until you publish it again.
-                </p>
-                {deletedItems.map((p) => (
-                  <div className="inventory-device" key={p.id}>
-                    <strong>
-                      {[p.groupName || p.name, p.storage, p.color, p.condition]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </strong>
-                    <p>
-                      {p.available} in retained stock ·{" "}
-                      {cash(p.stockValue ?? 0)} stock cost
-                    </p>
-                    <button
-                      className="button secondary"
-                      disabled={busy}
-                      onClick={() => {
-                        void act(async () => {
-                          await staffApi(`products/${p.id}/restore`, "PATCH");
-                        }, "Item restored. Publish it when ready.");
-                      }}
-                    >
-                      Restore item
-                    </button>
-                  </div>
-                ))}
-                {!deletedItems.length && (
-                  <p className="staff-hint">No deleted items in this shop.</p>
-                )}
-              </details>
-            )}
             {canManage && productOpen && (
               <form
                 className="staff-editor"
@@ -1275,8 +1242,13 @@ export function StaffWorkspace() {
                 />
               </>
             )}
-            <details className="inventory-table-details" open={!canManage}>
-              <summary>Detailed product table and photo uploads</summary>
+            <section
+              className="inventory-flat-table"
+              aria-labelledby="inventory-table-heading"
+            >
+              <h2 id="inventory-table-heading">
+                Detailed product table and photo uploads
+              </h2>
               <div className="staff-table-wrap">
                 <table>
                   <thead>
@@ -1292,11 +1264,7 @@ export function StaffWorkspace() {
                   </thead>
                   <tbody>
                     {items
-                      .filter((p) =>
-                        `${p.name} ${p.groupName} ${p.color} ${p.storage} ${p.brand} ${p.barcode}`
-                          .toLowerCase()
-                          .includes(query.toLowerCase()),
-                      )
+                      .filter((p) => matchesInventoryItem(p, query))
                       .map((p) => (
                         <tr key={p.id}>
                           <td>
@@ -1405,13 +1373,16 @@ export function StaffWorkspace() {
                                 </label>
                               </div>
                               {p.units.length > 0 && (
-                                <details>
-                                  <summary>{p.units.length} devices</summary>
+                                <div>
+                                  <p className="staff-hint">
+                                    {p.units.length} available devices
+                                  </p>
                                   {p.units.map((u) => (
                                     <div className="staff-unit" key={u.id}>
                                       <span>
-                                        {u.serial}
-                                        {u.imei ? ` · ${u.imei}` : ""}
+                                        {p.category === "Phones"
+                                          ? `IMEI: ${u.imei || "Not recorded"}`
+                                          : u.serial}
                                       </span>
                                       <Link
                                         href={`/staff/labels/${u.barcode}`}
@@ -1419,9 +1390,50 @@ export function StaffWorkspace() {
                                       >
                                         Print device label
                                       </Link>
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          setEditingInventoryUnit(
+                                            editingInventoryUnit === u.id
+                                              ? null
+                                              : u.id,
+                                          )
+                                        }
+                                      >
+                                        {editingInventoryUnit === u.id
+                                          ? "Cancel editing"
+                                          : "Edit device details"}
+                                      </button>
+                                      {editingInventoryUnit === u.id && (
+                                        <form
+                                          onSubmit={(e) => {
+                                            e.preventDefault();
+                                            const details = readDeviceFields(
+                                              new FormData(e.currentTarget),
+                                            );
+                                            void act(async () => {
+                                              await staffApi(
+                                                `devices/${u.id}`,
+                                                "PATCH",
+                                                details,
+                                              );
+                                              setEditingInventoryUnit(null);
+                                            }, "Device details saved");
+                                          }}
+                                        >
+                                          <DeviceFields prefix="" unit={u} />
+                                          <button
+                                            className="button secondary"
+                                            disabled={busy}
+                                          >
+                                            Save device details
+                                          </button>
+                                        </form>
+                                      )}
                                     </div>
                                   ))}
-                                </details>
+                                </div>
                               )}
                             </td>
                           )}
@@ -1437,7 +1449,44 @@ export function StaffWorkspace() {
                   </Empty>
                 )}
               </div>
-            </details>
+            </section>
+            {canManage && (
+              <details className="inventory-table-details">
+                <summary>Deleted items ({deletedItems.length})</summary>
+                <p className="staff-hint">
+                  Deleted items are unavailable for sales and hidden from the
+                  website. Stock and history remain recorded. Restoring keeps
+                  the item unpublished until you publish it again.
+                </p>
+                {deletedItems.map((p) => (
+                  <div className="inventory-device" key={p.id}>
+                    <strong>
+                      {[p.groupName || p.name, p.storage, p.color, p.condition]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </strong>
+                    <p>
+                      {p.available} in retained stock ·{" "}
+                      {cash(p.stockValue ?? 0)} stock cost
+                    </p>
+                    <button
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        void act(async () => {
+                          await staffApi(`products/${p.id}/restore`, "PATCH");
+                        }, "Item restored. Publish it when ready.");
+                      }}
+                    >
+                      Restore item
+                    </button>
+                  </div>
+                ))}
+                {!deletedItems.length && (
+                  <p className="staff-hint">No deleted items in this shop.</p>
+                )}
+              </details>
+            )}
           </>
         )}
         {tab === "Orders" && (
