@@ -137,6 +137,43 @@ test("real HTTP auth, authorization, catalogue, images, billing and receipt boun
   const adminCookie = await signIn(admin.email),
     workerCookie = await signIn(worker.email);
   assert.equal((await call("products", "POST", {}, workerCookie)).status, 403);
+  const reset = {
+    confirmation: "CLEAR BUSINESS DATA",
+    operationId: randomUUID(),
+  };
+  assert.equal(
+    (await call("maintenance/clear-business-data", "POST", reset)).status,
+    401,
+  );
+  assert.equal(
+    (await call("maintenance/clear-business-data", "POST", reset, workerCookie))
+      .status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(
+        "maintenance/clear-business-data",
+        "POST",
+        reset,
+        adminCookie,
+        "https://other.example",
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(
+        "maintenance/clear-business-data",
+        "POST",
+        { ...reset, confirmation: "wrong" },
+        adminCookie,
+      )
+    ).status,
+    400,
+  );
+
   assert.equal(
     (await call("finances?shop=" + shopId, "GET", undefined, workerCookie))
       .status,

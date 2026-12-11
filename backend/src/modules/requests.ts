@@ -1,3 +1,4 @@
+import { stockPriceRange } from "../lib/stock-price.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { database } from "../lib/db.ts";
 import { BusinessError, shopAccess, type Actor } from "../lib/policy.ts";
@@ -49,8 +50,13 @@ export async function submitRequest(
     for (const l of data.lines) {
       if (seen.has(l.id)) throw new BusinessError("Duplicate item in request");
       seen.add(l.id);
-      const p = await tx.product.findUnique({ where: { id: l.id } });
-      if (!p?.published || p.deletedAt)
+      const p = await tx.product.findUnique({
+        where: { id: l.id },
+        include: {
+          units: { where: { sold: false }, select: { sellingPrice: true } },
+        },
+      });
+      if (!p?.published || p.deletedAt || stockPriceRange(p).sellingPrice <= 0)
         throw new BusinessError("A selected product is no longer available");
       lines.push({
         productId: p.id,
@@ -61,7 +67,7 @@ export async function submitRequest(
               .join(" · ")
           : p.name,
         quantity: l.quantity,
-        unitPrice: p.sellingPrice,
+        unitPrice: stockPriceRange(p).sellingPrice,
       });
     }
     const number = `REQ-${randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;

@@ -87,7 +87,7 @@ model Product {
   condition String
   barcode String @unique
   serialized Boolean @default(false)
-  sellingPrice Int
+  sellingPrice Int @default(0)
   lowStock Int @default(3)
   published Boolean @default(false)
   deletedAt DateTime?
@@ -133,6 +133,7 @@ model StockUnit {
   imei2 String? @unique
   osVersion String @default("")
   batteryHealth Int?
+  sellingPrice Int?
   warranty String?
   labelPrintedAt DateTime?
   sold Boolean @default(false)

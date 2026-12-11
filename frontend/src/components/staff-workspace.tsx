@@ -6,9 +6,9 @@ import {
 } from "./device-fields";
 import { DEFAULT_MOBILE_TERMS } from "../../../backend/src/lib/billing-copy";
 import { matchesInventoryItem } from "@/lib/inventory-tree";
-import { InventoryTree } from "./inventory-tree";
 import { PhonePresetPicker, PhoneColorField } from "./phone-preset-picker";
 import { operationId } from "@/lib/operation-id";
+import { scannedItem } from "@/lib/scanner";
 import {
   useEffect,
   useRef,
@@ -17,6 +17,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   Barcode,
@@ -133,9 +134,31 @@ export function StaffWorkspace() {
   const [user, setUser] = useState<StaffUser | null>(null);
   const [checking, setChecking] = useState(true);
   const [shops, setShops] = useState<Shop[]>([]);
-  const [shopId, setShopId] = useState("");
-  const [tab, setTab] = useState("Billing");
+  const router = useRouter();
+  const params = useSearchParams();
+  const shopId =
+    shops.find((s) => s.id === params.get("shop"))?.id ?? shops[0]?.id ?? "";
+  const requestedTab = params.get("tab") ?? "Billing";
+  const allowedTabs = [
+    "Billing",
+    "Orders",
+    "Inventory",
+    "My account",
+    ...(user?.role === "owner" || user?.role === "admin"
+      ? ["Money & salaries", "Team", "Shop settings"]
+      : []),
+    ...(user?.role === "admin" ? ["System activity"] : []),
+  ];
+  const tab = allowedTabs.includes(requestedTab) ? requestedTab : "Billing";
+  function navigateWorkspace(key: string, value: string) {
+    const next = new URLSearchParams(params.toString());
+    next.set(key, value);
+    router.push(`/staff?${next}`, { scroll: false });
+  }
   const [period, setPeriod] = useState("month");
+  const [clearDataOpen, setClearDataOpen] = useState(false);
+  const [clearDataConfirmation, setClearDataConfirmation] = useState("");
+  const clearDataOperation = useRef({ signature: "", id: "" });
   const [editingInventoryUnit, setEditingInventoryUnit] = useState<
     string | null
   >(null);
@@ -153,6 +176,17 @@ export function StaffWorkspace() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
+  const [stockFilter, setStockFilter] = useState("all");
+  const visibleStock = items.filter(
+    (p) =>
+      matchesInventoryItem(p, query) &&
+      (stockFilter === "all" ||
+        (stockFilter === "available" && p.available > 0) ||
+        (stockFilter === "low" &&
+          p.available > 0 &&
+          p.available <= p.lowStock) ||
+        (stockFilter === "out" && p.available === 0)),
+  );
   const [revision, setRevision] = useState(0);
   const [edit, setEdit] = useState<Item | null>(null);
   const [variantSource, setVariantSource] = useState<Item | null>(null);
@@ -179,11 +213,21 @@ export function StaffWorkspace() {
   >([]);
   const [billPaid, setBillPaid] = useState(true);
   const [scan, setScan] = useState("");
+  const scanInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (tab === "Billing" && user && shopId) scanInput.current?.focus();
+  }, [tab, user, shopId]);
   const [lastBill, setLastBill] = useState<Bill | null>(null);
   const billOperation = useRef({ signature: "", id: "" });
   const stockOperation = useRef({ signature: "", id: "" });
   const financeOperation = useRef({ signature: "", id: "" });
   const canManage = user?.role === "owner" || user?.role === "admin";
+  useEffect(() => {
+    setBasket([]);
+    setLastBill(null);
+    setReceive(null);
+    setProductOpen(false);
+  }, [shopId]);
   useEffect(() => {
     staffApi("session")
       .then(setUser)
@@ -195,7 +239,6 @@ export function StaffWorkspace() {
       staffApi("shops")
         .then((data: Shop[]) => {
           setShops(data);
-          setShopId((current) => current || data[0]?.id || "");
         })
         .catch((e) => setError(e.message));
   }, [user, revision]);
@@ -286,9 +329,18 @@ export function StaffWorkspace() {
     setError("");
   }
   function addBarcode(value: string) {
-    const p = items.find(
-      (p) => p.barcode === value || p.units.some((u) => u.barcode === value),
-    );
+    let match: ReturnType<typeof scannedItem>;
+    try {
+      match = scannedItem(items, value);
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Could not identify scanned item",
+      );
+      return;
+    }
+    const p = match?.product;
     if (!p) {
       setError(
         "Barcode not found in this shop. Check the label or search by name.",
@@ -299,7 +351,16 @@ export function StaffWorkspace() {
       setError("This product is out of stock.");
       return;
     }
-    const serialUnit = p.units.some((u) => u.barcode === value);
+    const device = match?.unit;
+    if (p.serialized && !device) {
+      setError(
+        "Choose or scan the individual device to use its selling price.",
+      );
+      return;
+    }
+    value = device?.barcode ?? p.barcode;
+    const serialUnit = !!device;
+    const sellingPrice = device?.sellingPrice ?? p.sellingPrice;
     setBasket((old) => {
       const row = old.find((l) => l.barcode === value);
       if (row)
@@ -321,8 +382,8 @@ export function StaffWorkspace() {
             ? [p.groupName, p.color, p.storage].filter(Boolean).join(" · ")
             : p.name,
           quantity: 1,
-          price: p.sellingPrice,
-          catalogPrice: p.sellingPrice,
+          price: sellingPrice,
+          catalogPrice: sellingPrice,
           serialized: serialUnit,
           warranty:
             p.category === "Accessories"
@@ -334,6 +395,7 @@ export function StaffWorkspace() {
       ];
     });
     setScan("");
+    scanInput.current?.focus();
     setError("");
     setLastBill(null);
   }
@@ -368,12 +430,12 @@ export function StaffWorkspace() {
       const payload = {
         shopId,
         ...blankProduct,
+        sellingPrice: undefined,
         name: f.get("name"),
         brand: f.get("brand"),
         category: f.get("category"),
         condition: f.get("condition"),
         serialized: f.get("serialized") === "on",
-        sellingPrice: asMinor(f.get("price")),
         lowStock: Number(f.get("lowStock")),
         published: f.get("published") === "on",
         summary: f.get("summary"),
@@ -424,6 +486,9 @@ export function StaffWorkspace() {
           productId: receive.id,
           quantity: Number(f.get("quantity")),
           unitCost: asMinor(f.get("cost")),
+          ...(!receive.serialized
+            ? { sellingPrice: asMinor(f.get("sellingPrice")) }
+            : {}),
           supplier: "",
           reference: "",
           units,
@@ -548,7 +613,7 @@ export function StaffWorkspace() {
               key={name}
               aria-current={tab === name ? "page" : undefined}
               onClick={() => {
-                setTab(name);
+                navigateWorkspace("tab", name);
                 setError("");
                 setSuccess("");
               }}
@@ -597,7 +662,7 @@ export function StaffWorkspace() {
             <select
               value={shopId}
               onChange={(e) => {
-                setShopId(e.target.value);
+                navigateWorkspace("shop", e.target.value);
                 setBasket([]);
                 setLastBill(null);
                 setReceive(null);
@@ -634,10 +699,11 @@ export function StaffWorkspace() {
                 >
                   <Barcode size={25} />
                   <input
-                    aria-label="Scan barcode or enter code"
+                    ref={scanInput}
+                    aria-label="Scan barcode, QR, IMEI or serial"
                     value={scan}
                     onChange={(e) => setScan(e.target.value)}
-                    placeholder="Scan a barcode, then press Enter"
+                    placeholder="Scan barcode, QR or IMEI, then Enter"
                     autoComplete="off"
                   />
                   <button className="button primary" disabled={!scan.trim()}>
@@ -655,28 +721,52 @@ export function StaffWorkspace() {
                 </label>
                 <div className="staff-picker">
                   {items
-                    .filter((p) =>
-                      `${p.name} ${p.groupName} ${p.color} ${p.storage} ${p.barcode}`
-                        .toLowerCase()
-                        .includes(query.toLowerCase()),
-                    )
-                    .map((p) => (
-                      <button
-                        key={p.id}
-                        disabled={p.available < 1}
-                        onClick={() => addBarcode(p.barcode)}
-                      >
-                        <span>
-                          <strong>{p.name}</strong>
-                          <small>
-                            {p.available} available · {p.condition} ·{" "}
-                            {[p.color, p.storage].filter(Boolean).join(" / ")}
-                          </small>
-                        </span>
-                        <b>{cash(p.sellingPrice)}</b>
-                        <Plus size={17} />
-                      </button>
-                    ))}
+                    .filter((p) => matchesInventoryItem(p, query))
+                    .flatMap((p) =>
+                      p.serialized
+                        ? p.units.map((u) => (
+                            <button
+                              key={u.id}
+                              onClick={() => addBarcode(u.barcode)}
+                            >
+                              <span>
+                                <strong>{p.groupName || p.name}</strong>
+                                <small>
+                                  {[p.storage, p.color, p.condition]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </small>
+                                <small>
+                                  {u.imei || u.serial} ·{" "}
+                                  {u.batteryHealth == null
+                                    ? "Battery unknown"
+                                    : `Battery ${u.batteryHealth}%`}
+                                </small>
+                              </span>
+                              <b>{cash(u.sellingPrice ?? p.sellingPrice)}</b>
+                              <Plus size={17} />
+                            </button>
+                          ))
+                        : [
+                            <button
+                              key={p.id}
+                              disabled={p.available < 1}
+                              onClick={() => addBarcode(p.barcode)}
+                            >
+                              <span>
+                                <strong>{p.name}</strong>
+                                <small>
+                                  {p.available} available · {p.condition} ·{" "}
+                                  {[p.color, p.storage]
+                                    .filter(Boolean)
+                                    .join(" / ")}
+                                </small>
+                              </span>
+                              <b>{cash(p.sellingPrice)}</b>
+                              <Plus size={17} />
+                            </button>,
+                          ],
+                    )}
                   {!items.length && (
                     <Empty>
                       No products yet. The owner or admin can add items in
@@ -697,8 +787,8 @@ export function StaffWorkspace() {
                     <strong>{l.name}</strong>
                     <small>{l.barcode}</small>
                     <small>
-                      Catalogue: {cash(l.catalogPrice)} each. Change the agreed
-                      price for this bill below.
+                      Stock price: {cash(l.catalogPrice)} each. Change the
+                      agreed price for this bill below.
                     </small>
                     {l.price < l.catalogPrice && (
                       <p className="staff-line-discount">
@@ -978,20 +1068,6 @@ export function StaffWorkspace() {
                       <option>Used</option>
                     </select>
                   </Field>
-                  <Field label="Selling price (LKR) *">
-                    <input
-                      name="price"
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      required
-                      defaultValue={
-                        (edit ?? variantSource)
-                          ? (edit ?? variantSource)!.sellingPrice / 100
-                          : ""
-                      }
-                    />
-                  </Field>
                   <Field label="Low-stock alert at">
                     <input
                       name="lowStock"
@@ -1129,6 +1205,22 @@ export function StaffWorkspace() {
                       required
                     />
                   </Field>
+                  {!receive.serialized && (
+                    <Field label="Selling price per item (LKR) *">
+                      <input
+                        name="sellingPrice"
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        required
+                        defaultValue={
+                          receive.sellingPrice > 0
+                            ? receive.sellingPrice / 100
+                            : ""
+                        }
+                      />
+                    </Field>
+                  )}
                   <Field label="Purchase cost per item (LKR) *">
                     <input
                       name="cost"
@@ -1210,51 +1302,36 @@ export function StaffWorkspace() {
                     </Link>
                   )}
                 </div>
-                <InventoryTree
-                  items={items}
-                  query={query}
-                  busy={busy}
-                  onEdit={(p) => {
-                    setEdit(p);
-                    setVariantSource(null);
-                    setProductOpen(true);
-                    setReceive(null);
-                  }}
-                  onReceive={(p) => {
-                    setReceive(p);
-                    setReceiveQuantity(1);
-                    setProductOpen(false);
-                  }}
-                  onOption={(p) => {
-                    setEdit(null);
-                    setVariantSource(p);
-                    setProductOpen(true);
-                    setReceive(null);
-                  }}
-                  onDelete={(p) => {
-                    void deleteItem(p);
-                  }}
-                  onDevice={async (id, details) => {
-                    await act(async () => {
-                      await staffApi(`devices/${id}`, "PATCH", details);
-                    }, "Device details saved");
-                  }}
-                />
               </>
             )}
             <section
               className="inventory-flat-table"
               aria-labelledby="inventory-table-heading"
             >
-              <h2 id="inventory-table-heading">
-                Detailed product table and photo uploads
-              </h2>
+              <h2 id="inventory-table-heading">Stock overview</h2>
+              <div className="inventory-stock-toolbar">
+                <p className="staff-hint" role="status">
+                  {visibleStock.reduce((total, p) => total + p.available, 0)}{" "}
+                  units available · {visibleStock.length} product variants
+                </p>
+                <label className="staff-field">
+                  Show stock
+                  <select
+                    value={stockFilter}
+                    onChange={(e) => setStockFilter(e.target.value)}
+                  >
+                    <option value="all">All stock</option>
+                    <option value="available">In stock</option>
+                    <option value="low">Low stock</option>
+                    <option value="out">Out of stock</option>
+                  </select>
+                </label>
+              </div>
               <div className="staff-table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Product</th>
-                      <th>Barcode</th>
+                      <th>Product / variant</th>
                       <th>Available</th>
                       <th>Selling price</th>
                       {canManage && <th>Stock cost</th>}
@@ -1263,34 +1340,59 @@ export function StaffWorkspace() {
                     </tr>
                   </thead>
                   <tbody>
-                    {items
-                      .filter((p) => matchesInventoryItem(p, query))
-                      .map((p) => (
-                        <tr key={p.id}>
-                          <td>
-                            <strong>{p.groupName || p.name}</strong>
-                            <small>
-                              {[p.color, p.storage].filter(Boolean).join(" · ")}
-                            </small>
-                            <small>
-                              {p.condition} · {p.category}
-                              {p.serialized ? " · Serialized" : ""}
-                            </small>
+                    {visibleStock.map((p) => (
+                      <tr key={p.id}>
+                        <td data-label="Product">
+                          <strong>{p.groupName || p.name}</strong>
+                          <small>
+                            {[p.color, p.storage].filter(Boolean).join(" · ")}
+                          </small>
+                          <small>
+                            {p.condition} · {p.category}
+                            {p.serialized ? " · Serialized" : ""}
+                          </small>
+                          <small className="staff-code">{p.barcode}</small>
+                        </td>
+                        <td
+                          data-label="Available"
+                          className="inventory-stock-count"
+                        >
+                          <strong>{p.available}</strong>
+                          <span
+                            className={`staff-status ${p.available <= p.lowStock ? "warn" : "good"}`}
+                          >
+                            {p.available === 0
+                              ? "Out of stock"
+                              : p.available <= p.lowStock
+                                ? "Low stock"
+                                : "In stock"}
+                          </span>
+                        </td>
+                        <td data-label="Selling price">
+                          {p.sellingPrice > 0 ? (
+                            <>
+                              {cash(p.sellingPrice)}
+                              {p.sellingPriceMax != null &&
+                              p.sellingPriceMax !== p.sellingPrice
+                                ? ` – ${cash(p.sellingPriceMax)}`
+                                : ""}
+                            </>
+                          ) : (
+                            "Set when receiving"
+                          )}
+                        </td>
+                        {canManage && (
+                          <td data-label="Stock cost">
+                            {cash(p.stockValue ?? 0)}
                           </td>
-                          <td className="staff-code">{p.barcode}</td>
-                          <td>
-                            <span
-                              className={`staff-status ${p.available <= p.lowStock ? "warn" : "good"}`}
-                            >
-                              {p.available}
-                              {p.available <= p.lowStock ? " · Low stock" : ""}
-                            </span>
-                          </td>
-                          <td>{cash(p.sellingPrice)}</td>
-                          {canManage && <td>{cash(p.stockValue ?? 0)}</td>}
-                          <td>{p.published ? "Published" : "Hidden"}</td>
-                          {canManage && (
-                            <td>
+                        )}
+                        <td data-label="Website">
+                          {p.published ? "Published" : "Hidden"}
+                        </td>
+                        {canManage && (
+                          <td data-label="Manage">
+                            <details className="inventory-product-actions">
+                              <summary>Manage product</summary>
                               <div className="staff-row-actions">
                                 <button
                                   className="staff-danger"
@@ -1372,75 +1474,106 @@ export function StaffWorkspace() {
                                   />
                                 </label>
                               </div>
-                              {p.units.length > 0 && (
-                                <div>
-                                  <p className="staff-hint">
-                                    {p.units.length} available devices
-                                  </p>
-                                  {p.units.map((u) => (
-                                    <div className="staff-unit" key={u.id}>
-                                      <span>
-                                        {p.category === "Phones"
-                                          ? `IMEI: ${u.imei || "Not recorded"}`
-                                          : u.serial}
-                                      </span>
-                                      <Link
-                                        href={`/staff/labels/${u.barcode}`}
-                                        target="_blank"
-                                      >
-                                        Print device label
-                                      </Link>
-                                      <button
-                                        type="button"
-                                        disabled={busy}
-                                        onClick={() =>
-                                          setEditingInventoryUnit(
-                                            editingInventoryUnit === u.id
-                                              ? null
-                                              : u.id,
-                                          )
-                                        }
-                                      >
-                                        {editingInventoryUnit === u.id
-                                          ? "Cancel editing"
-                                          : "Edit device details"}
-                                      </button>
-                                      {editingInventoryUnit === u.id && (
-                                        <form
-                                          onSubmit={(e) => {
-                                            e.preventDefault();
-                                            const details = readDeviceFields(
-                                              new FormData(e.currentTarget),
+                            </details>
+                            {p.serialized && (
+                              <details className="inventory-device-list">
+                                <summary>
+                                  View devices ({p.units.length})
+                                </summary>
+                                <p className="staff-hint">
+                                  {p.units.length} available devices
+                                </p>
+                                {p.units.map((u) => (
+                                  <div className="staff-unit" key={u.id}>
+                                    <span>
+                                      {p.category === "Phones"
+                                        ? `IMEI: ${u.imei || "Not recorded"}`
+                                        : u.serial}
+                                    </span>
+                                    <strong>
+                                      {cash(u.sellingPrice ?? p.sellingPrice)}
+                                    </strong>
+                                    <span className="staff-hint">
+                                      {[
+                                        u.imei2 ? `IMEI 2: ${u.imei2}` : "",
+                                        u.osVersion || "OS version unknown",
+                                        u.batteryHealth == null
+                                          ? "Battery health unknown"
+                                          : `Battery ${u.batteryHealth}%`,
+                                        u.barcode,
+                                      ]
+                                        .filter(Boolean)
+                                        .join(" · ")}
+                                    </span>
+                                    <Link
+                                      href={`/staff/labels/${u.barcode}`}
+                                      target="_blank"
+                                    >
+                                      Print device label
+                                    </Link>
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        setEditingInventoryUnit(
+                                          editingInventoryUnit === u.id
+                                            ? null
+                                            : u.id,
+                                        )
+                                      }
+                                    >
+                                      {editingInventoryUnit === u.id
+                                        ? "Cancel editing"
+                                        : "Edit device details"}
+                                    </button>
+                                    {editingInventoryUnit === u.id && (
+                                      <form
+                                        onSubmit={(e) => {
+                                          e.preventDefault();
+                                          const details = readDeviceFields(
+                                            new FormData(e.currentTarget),
+                                          );
+                                          void act(async () => {
+                                            await staffApi(
+                                              `devices/${u.id}`,
+                                              "PATCH",
+                                              details,
                                             );
-                                            void act(async () => {
-                                              await staffApi(
-                                                `devices/${u.id}`,
-                                                "PATCH",
-                                                details,
-                                              );
-                                              setEditingInventoryUnit(null);
-                                            }, "Device details saved");
-                                          }}
+                                            setEditingInventoryUnit(null);
+                                          }, "Device details saved");
+                                        }}
+                                      >
+                                        <DeviceFields prefix="" unit={u} />
+                                        <button
+                                          className="button secondary"
+                                          disabled={busy}
                                         >
-                                          <DeviceFields prefix="" unit={u} />
-                                          <button
-                                            className="button secondary"
-                                            disabled={busy}
-                                          >
-                                            Save device details
-                                          </button>
-                                        </form>
-                                      )}
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </td>
-                          )}
-                        </tr>
-                      ))}
+                                          Save device details
+                                        </button>
+                                      </form>
+                                    )}
+                                  </div>
+                                ))}
+                                {!p.units.length && (
+                                  <p className="staff-hint">
+                                    No available devices. Receive stock to add
+                                    devices.
+                                  </p>
+                                )}
+                              </details>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
+                {items.length > 0 && !visibleStock.length && (
+                  <Empty>
+                    No products match this search and stock filter. Clear the
+                    search or select All stock.
+                  </Empty>
+                )}
                 {!items.length && (
                   <Empty>
                     {canManage
@@ -2090,32 +2223,128 @@ export function StaffWorkspace() {
           </form>
         )}
         {tab === "System activity" && user.role === "admin" && (
-          <div className="staff-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Action</th>
-                  <th>Actor</th>
-                </tr>
-              </thead>
-              <tbody>
-                {audit.map((e) => (
-                  <tr key={e.id}>
-                    <td>
-                      {new Date(e.createdAt).toLocaleString("en-LK", {
-                        timeZone: "Asia/Colombo",
-                      })}
-                    </td>
-                    <td>{e.action.replaceAll("_", " ")}</td>
-                    <td>
-                      {team.find((p) => p.id === e.actorId)?.name ?? e.actorId}
-                    </td>
+          <>
+            <div className="staff-actions">
+              <p className="staff-hint">Recent system and business activity.</p>
+              <button
+                className="button secondary"
+                disabled={busy || clearDataOpen}
+                onClick={() => {
+                  setClearDataOpen(true);
+                  setClearDataConfirmation("");
+                }}
+              >
+                <Trash2 size={17} /> Clear business data
+              </button>
+            </div>
+            {clearDataOpen && (
+              <form
+                className="staff-editor"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (clearDataConfirmation !== "CLEAR BUSINESS DATA" || busy)
+                    return;
+                  void act(async () => {
+                    await staffApi(
+                      "maintenance/clear-business-data",
+                      "POST",
+                      idempotent(clearDataOperation, {
+                        confirmation: clearDataConfirmation,
+                      }),
+                    );
+                    setItems([]);
+                    setDeletedItems([]);
+                    setBills([]);
+                    setRequests([]);
+                    setFinance(null);
+                    setBasket([]);
+                    setLastBill(null);
+                    setReceive(null);
+                    setEdit(null);
+                    setVariantSource(null);
+                    setProductOpen(false);
+                    setReceivedLot(null);
+                    setEditingInventoryUnit(null);
+                    setClearDataOpen(false);
+                    setClearDataConfirmation("");
+                    clearDataOperation.current = { signature: "", id: "" };
+                  }, "Business data cleared across all shops. Accounts, shop settings and system activity were kept.");
+                }}
+              >
+                <div className="staff-editor-heading">
+                  <h2>Clear business data in all shops?</h2>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setClearDataOpen(false);
+                      setClearDataConfirmation("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <p>
+                  This permanently deletes all products and photos, stock,
+                  bills, customer requests and receipt uploads, expenses, salary
+                  payments and payroll profiles across every shop. This cannot
+                  be undone.
+                </p>
+                <p>
+                  Staff accounts, sign-in access, shop settings, receipt
+                  numbering and system activity are kept. The reset is recorded
+                  below.
+                </p>
+                <Field label="Type CLEAR BUSINESS DATA to confirm">
+                  <input
+                    value={clearDataConfirmation}
+                    onChange={(e) => setClearDataConfirmation(e.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                    required
+                    disabled={busy}
+                  />
+                </Field>
+                <button
+                  className="button primary"
+                  disabled={
+                    busy || clearDataConfirmation !== "CLEAR BUSINESS DATA"
+                  }
+                >
+                  {busy
+                    ? "Clearing business data…"
+                    : "Permanently clear business data"}
+                </button>
+              </form>
+            )}
+            <div className="staff-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>Action</th>
+                    <th>Actor</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {audit.map((e) => (
+                    <tr key={e.id}>
+                      <td>
+                        {new Date(e.createdAt).toLocaleString("en-LK", {
+                          timeZone: "Asia/Colombo",
+                        })}
+                      </td>
+                      <td>{e.action.replaceAll("_", " ")}</td>
+                      <td>
+                        {team.find((p) => p.id === e.actorId)?.name ??
+                          e.actorId}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
     </div>

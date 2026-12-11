@@ -25,7 +25,7 @@ function describe(product: Product, unit?: StockUnit) {
         unit?.labelPrintedAt ?? (!unit ? product.labelPrintedAt : null)
       )?.toISOString() ?? null,
     name: product.groupName || product.name,
-    price: product.sellingPrice,
+    price: unit?.sellingPrice ?? product.sellingPrice,
     serial: unit?.serial ?? "",
     imei: unit?.imei ?? "",
     imei2: unit?.imei2 ?? "",

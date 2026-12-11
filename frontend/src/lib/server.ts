@@ -20,3 +20,5 @@ export {
 export { saveImage, publicImage } from "../../../backend/src/modules/images";
 
 export { billPdf } from "../../../backend/src/modules/bill-pdf";
+
+export { clearBusinessData } from "../../../backend/src/modules/maintenance";

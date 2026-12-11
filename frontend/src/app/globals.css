@@ -4045,15 +4045,16 @@ body:has(.label-page) {
   text-align: left;
 }
 .bill-paper header img {
-  width: 88px;
-  height: 88px;
+  width: 104px;
+  height: 104px;
   object-fit: contain;
   flex-shrink: 0;
 }
 .bill-paper h1 {
-  font-size: 28px;
+  font-size: 32px;
   margin: 0 0 10px;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 .bill-paper header p {
   margin: 3px 0;
@@ -4112,11 +4113,11 @@ body:has(.label-page) {
     gap: 14px;
   }
   .bill-paper h1 {
-    font-size: 22px;
+    font-size: 25px;
   }
   .bill-paper header img {
-    width: 65px;
-    height: 65px;
+    width: 76px;
+    height: 76px;
   }
 }
 @media print {
@@ -4148,4 +4149,123 @@ body:has(.label-page) {
 }
 .inventory-flat-table .staff-unit form {
   flex-basis: 100%;
+}
+
+.inventory-stock-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+.inventory-stock-toolbar .staff-field {
+  min-width: 170px;
+}
+.inventory-flat-table .inventory-stock-count > strong {
+  display: block;
+  font-size: 24px;
+  line-height: 1.2;
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.inventory-flat-table td:first-child {
+  min-width: 190px;
+}
+.inventory-product-actions summary,
+.inventory-device-list summary {
+  cursor: pointer;
+  padding: 4px 0;
+  white-space: nowrap;
+}
+.inventory-product-actions .staff-row-actions {
+  flex-wrap: wrap;
+  white-space: normal;
+  max-width: 280px;
+  min-width: 180px;
+  margin: 12px 0;
+}
+.inventory-device-list {
+  margin-top: 8px;
+}
+@media (max-width: 767px) {
+  .inventory-stock-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .inventory-flat-table table,
+  .inventory-flat-table tbody {
+    display: block;
+  }
+  .inventory-flat-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .inventory-flat-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-bottom: 1px solid #e6e6e6;
+    padding: 18px 0;
+    gap: 16px;
+  }
+  .inventory-flat-table td {
+    display: block;
+    border: 0;
+    padding: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .inventory-flat-table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    color: #626262;
+    margin-bottom: 5px;
+  }
+  .inventory-flat-table td:first-child::before,
+  .inventory-flat-table .inventory-stock-count::before {
+    display: none;
+  }
+  .inventory-flat-table .inventory-stock-count {
+    text-align: right;
+  }
+  .inventory-flat-table td[data-label="Manage"] {
+    grid-column: 1 / -1;
+  }
+  .inventory-flat-table .staff-unit {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Zero page margins remove browser-added date/URL headers and footers.
+   Keep the bill's own brand header, terms and signature area. */
+@page dences-bill {
+  size: A4 portrait;
+  margin: 0;
+}
+@media print {
+  .bill-page {
+    page: dences-bill;
+  }
+  .bill-paper {
+    box-sizing: border-box;
+    width: 210mm;
+    max-width: 100%;
+    min-height: 297mm;
+    padding: 12mm;
+    margin: 0;
+  }
+  .bill-heading,
+  .bill-meta,
+  .bill-total,
+  .bill-terms,
+  .bill-signatures,
+  .bill-paper header,
+  .bill-paper footer {
+    break-inside: avoid;
+  }
 }

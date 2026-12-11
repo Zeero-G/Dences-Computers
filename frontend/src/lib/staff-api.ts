@@ -48,6 +48,7 @@ export type Item = {
   barcode: string;
   serialized: boolean;
   sellingPrice: number;
+  sellingPriceMax?: number;
   lowStock: number;
   published: boolean;
   image: string;
@@ -74,6 +75,7 @@ export type Item = {
     imei2: string | null;
     osVersion: string;
     batteryHealth: number | null;
+    sellingPrice: number | null;
     warranty: string | null;
   }[];
 };

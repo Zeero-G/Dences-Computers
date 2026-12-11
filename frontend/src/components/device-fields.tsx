@@ -1,4 +1,5 @@
 "use client";
+import { asMinor } from "@/lib/staff-api";
 import type { Item } from "@/lib/staff-api";
 export function DeviceFields({
   prefix,
@@ -9,6 +10,19 @@ export function DeviceFields({
 }) {
   return (
     <div className="staff-form-grid device-fields">
+      <label className="staff-field">
+        <span>Selling price (LKR) *</span>
+        <input
+          name={`${prefix}sellingPrice`}
+          type="number"
+          min="0.01"
+          step="0.01"
+          required
+          defaultValue={
+            unit?.sellingPrice == null ? "" : unit.sellingPrice / 100
+          }
+        />
+      </label>
       <label className="staff-field">
         <span>iOS / Android version</span>
         <input
@@ -59,7 +73,11 @@ export function DeviceSuggestions({ versions = [] }: { versions?: string[] }) {
 }
 export function readDeviceFields(form: FormData, prefix = "") {
   const health = String(form.get(`${prefix}batteryHealth`) ?? "").trim();
+  const price = form.get(`${prefix}sellingPrice`);
   return {
+    ...(price != null && String(price).trim()
+      ? { sellingPrice: asMinor(price) }
+      : {}),
     osVersion: String(form.get(`${prefix}osVersion`) ?? ""),
     batteryHealth: health === "" ? null : Number(health),
   };

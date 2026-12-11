@@ -1,3 +1,4 @@
+import { stockPriceRange } from "../lib/stock-price.ts";
 import { DEFAULT_MOBILE_TERMS } from "../lib/billing-copy.ts";
 import { createHash, randomUUID, randomInt } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
@@ -69,31 +70,37 @@ export async function shops(actor?: Actor) {
 export async function catalogue() {
   const rows = await database().product.findMany({
     where: { published: true, deletedAt: null },
-    include: { lots: { select: { remaining: true } }, shop: true },
+    include: {
+      lots: { select: { remaining: true } },
+      units: { where: { sold: false }, select: { sellingPrice: true } },
+      shop: true,
+    },
     orderBy: { createdAt: "desc" },
   });
-  return rows.map((p) => ({
-    id: p.id,
-    name: p.name,
-    brand: p.brand,
-    category: p.category,
-    condition: p.condition,
-    price: p.sellingPrice / 100,
-    image: p.image,
-    summary: p.summary,
-    color: p.color,
-    storage: p.storage,
-    groupName: p.groupName,
-    warranty:
-      p.category === "Accessories"
-        ? p.shop.accessoryWarranty || "Warranty confirmed at sale"
-        : p.category === "Phones" && p.condition === "New"
-          ? p.shop.newPhoneWarranty || "Warranty confirmed at sale"
-          : "Warranty confirmed at sale",
-    specs: p.category === "Phones" ? [] : p.specs,
-    available: p.lots.reduce((s, l) => s + l.remaining, 0),
-    shopId: p.shopId,
-  }));
+  return rows
+    .filter((p) => stockPriceRange(p).sellingPrice > 0)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      brand: p.brand,
+      category: p.category,
+      condition: p.condition,
+      price: stockPriceRange(p).sellingPrice / 100,
+      image: p.image,
+      summary: p.summary,
+      color: p.color,
+      storage: p.storage,
+      groupName: p.groupName,
+      warranty:
+        p.category === "Accessories"
+          ? p.shop.accessoryWarranty || "Warranty confirmed at sale"
+          : p.category === "Phones" && p.condition === "New"
+            ? p.shop.newPhoneWarranty || "Warranty confirmed at sale"
+            : "Warranty confirmed at sale",
+      specs: p.category === "Phones" ? [] : p.specs,
+      available: p.lots.reduce((s, l) => s + l.remaining, 0),
+      shopId: p.shopId,
+    }));
 }
 export async function inventory(actor: Actor, shopId: string, deleted = false) {
   if (deleted) manager(actor);
@@ -112,6 +119,7 @@ export async function inventory(actor: Actor, shopId: string, deleted = false) {
           imei2: true,
           osVersion: true,
           batteryHealth: true,
+          sellingPrice: true,
           warranty: true,
         },
       },
@@ -120,6 +128,7 @@ export async function inventory(actor: Actor, shopId: string, deleted = false) {
   });
   return rows.map(({ lots, ...p }) => ({
     ...p,
+    ...stockPriceRange(p),
     available: lots.reduce((s, l) => s + l.remaining, 0),
     ...(["owner", "admin"].includes(actor.role)
       ? {
@@ -187,7 +196,11 @@ export async function saveProduct(
     const p = productId
       ? await tx.product.update({ where: { id: productId }, data })
       : await tx.product.create({
-          data: { ...data, barcode: data.barcode ?? freshBarcode() },
+          data: {
+            ...data,
+            sellingPrice: data.sellingPrice ?? 0,
+            barcode: data.barcode ?? freshBarcode(),
+          },
         });
     await event(
       tx,
@@ -286,6 +299,7 @@ export async function receiveStock(actor: Actor, input: unknown) {
           identity(
             units.map((u) => ({
               ...u,
+              sellingPrice: u.sellingPrice ?? undefined,
               imei: u.imei ?? undefined,
               imei2: u.imei2 ?? undefined,
             })),
@@ -331,6 +345,17 @@ export async function receiveStock(actor: Actor, input: unknown) {
       }))
     )
       throw new BusinessError("IMEI already exists", 409);
+    const sellingPrice = data.sellingPrice ?? p.sellingPrice;
+    const units = data.units.map((u) => ({
+      ...u,
+      sellingPrice: u.sellingPrice ?? data.sellingPrice ?? p.sellingPrice,
+    }));
+    if (
+      p.serialized ? units.some((u) => u.sellingPrice <= 0) : sellingPrice <= 0
+    )
+      throw new BusinessError("Enter a selling price for each received item");
+    if (!p.serialized)
+      await tx.product.update({ where: { id: p.id }, data: { sellingPrice } });
     const lot = await tx.stockLot.create({
       data: {
         productId: p.id,
@@ -343,7 +368,7 @@ export async function receiveStock(actor: Actor, input: unknown) {
         requestHash,
       },
     });
-    for (const u of data.units)
+    for (const u of units)
       await tx.stockUnit.create({
         data: { ...u, barcode: freshBarcode(), productId: p.id, lotId: lot.id },
       });
@@ -556,7 +581,12 @@ export async function createSale(actor: Actor, input: unknown) {
           "This device was sold, or its quantity is not one",
           409,
         );
-      const unitPrice = l.unitPrice ?? p.sellingPrice;
+      if (p.serialized && !unit)
+        throw new BusinessError(
+          "Select or scan the individual device to use its selling price",
+        );
+      const catalogPrice = unit?.sellingPrice ?? p.sellingPrice;
+      const unitPrice = l.unitPrice ?? catalogPrice;
       lines.push({
         productId: p.id,
         name: p.groupName
@@ -567,7 +597,7 @@ export async function createSale(actor: Actor, input: unknown) {
         barcode: l.barcode,
         quantity: l.quantity,
         unitPrice,
-        catalogPrice: p.sellingPrice,
+        catalogPrice,
         warranty: l.warranty,
         condition: p.condition,
         unitIds: unit ? [unit.id] : [],

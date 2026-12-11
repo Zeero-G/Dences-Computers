@@ -281,6 +281,8 @@ async function handle(
       ).toString(),
     );
     if (method === "POST") {
+      if (route === "maintenance/clear-business-data")
+        return reply(await business.clearBusinessData(user, input));
       if (route === "labels-printed")
         return reply(await business.markLabelsPrinted(user, input));
       if (route === "products")

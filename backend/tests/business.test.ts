@@ -836,3 +836,114 @@ test("atomic retries PostgreSQL adapter serialization failures at commit", async
   );
   assert.equal(attempts, 2);
 });
+
+test("receive device-specific selling prices without a product price and preserve them through billing", async () => {
+  await setup;
+  const { sellingPrice: omitted, ...definition } = productData(
+    `Priced phones-${suffix}`,
+    true,
+  );
+  void omitted;
+  const product = await saveProduct(admin, {
+    ...definition,
+    category: "Phones",
+  });
+  assert.equal(product.sellingPrice, 0);
+  const payload = {
+    productId: product.id,
+    quantity: 2,
+    unitCost: 100000,
+    operationId: randomUUID(),
+    units: [
+      {
+        imei: String(BigInt(imei1) + 200n),
+        batteryHealth: 82,
+        sellingPrice: 180000,
+      },
+      {
+        imei: String(BigInt(imei1) + 201n),
+        batteryHealth: 98,
+        sellingPrice: 240000,
+      },
+    ],
+  };
+  await assert.rejects(
+    receiveStock(admin, {
+      ...payload,
+      units: payload.units.map(({ sellingPrice, ...u }) => {
+        void sellingPrice;
+        return u;
+      }),
+    }),
+    /selling price/,
+  );
+  const lot = await receiveStock(admin, payload);
+  assert.equal((await receiveStock(admin, payload)).id, lot.id);
+  await assert.rejects(
+    receiveStock(admin, {
+      ...payload,
+      units: [{ ...payload.units[0], sellingPrice: 190000 }, payload.units[1]],
+    }),
+    /different details/,
+  );
+  const listed = (await inventory(worker, shopId)).find(
+    (p) => p.id === product.id,
+  )!;
+  assert.equal(listed.sellingPrice, 180000);
+  assert.equal(listed.sellingPriceMax, 240000);
+  assert.equal("stockValue" in listed, false);
+  assert.equal("unitCost" in listed.units[0], false);
+  assert.equal(
+    (await catalogue()).find((p) => p.id === product.id)?.price,
+    1800,
+  );
+  const expensive = lot.units.find((u) => u.sellingPrice === 240000)!;
+  assert.equal((await label(admin, expensive.barcode)).price, 240000);
+  await assert.rejects(
+    createSale(worker, saleData(product.barcode)),
+    /individual device/,
+  );
+  const sale = await createSale(worker, saleData(expensive.barcode));
+  assert.equal(sale.lines[0].unitPrice, 240000);
+  assert.equal(sale.lines[0].catalogPrice, 240000);
+  assert.equal(sale.total, 240000);
+  await saveProduct(
+    admin,
+    { ...definition, category: "Phones", summary: "Edited description" },
+    product.id,
+  );
+  const cheap = lot.units.find((u) => u.sellingPrice === 180000)!;
+  await updateDevice(admin, cheap.id, {
+    sellingPrice: 185000,
+    batteryHealth: 83,
+  });
+  assert.equal((await label(admin, cheap.barcode)).price, 185000);
+  assert.equal((await receiveStock(admin, payload)).id, lot.id);
+  assert.equal((await getSale(worker, sale.id)).lines[0].unitPrice, 240000);
+});
+
+test("quantity products get their selling price when stock is received", async () => {
+  await setup;
+  const { sellingPrice: omitted, ...definition } = productData(
+    `Price on receipt-${suffix}`,
+  );
+  void omitted;
+  const p = await saveProduct(admin, definition);
+  await assert.rejects(receive(p.id, 1), /selling price/);
+  await receiveStock(admin, {
+    productId: p.id,
+    quantity: 2,
+    unitCost: 10000,
+    sellingPrice: 20000,
+    operationId: randomUUID(),
+  });
+  const { sellingPrice: unused, ...edit } = definition as typeof definition & {
+    sellingPrice?: number;
+  };
+  void unused;
+  await saveProduct(admin, { ...edit, summary: "Updated" }, p.id);
+  assert.equal(
+    (await createSale(worker, saleData(p.barcode))).lines[0].unitPrice,
+    20000,
+  );
+});

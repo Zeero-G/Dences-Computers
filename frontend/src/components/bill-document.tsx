@@ -43,6 +43,14 @@ export function BillDocument({ id }: { id: string }) {
       .then(setBill)
       .catch((e) => setError(e.message));
   }, [id]);
+  useEffect(() => {
+    if (!bill) return;
+    const previousTitle = document.title;
+    document.title = `Invoice ${bill.number} | Dences`;
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [bill?.number]);
   async function pay(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -70,11 +78,6 @@ export function BillDocument({ id }: { id: string }) {
           <ArrowLeft size={17} />
           Back to workspace
         </Link>
-        {bill && (
-          <a className="button secondary" href={`/api/business/bill-pdf/${id}`}>
-            Download clean PDF
-          </a>
-        )}
         <button
           className="button primary"
           onClick={() => window.print()}
@@ -83,10 +86,7 @@ export function BillDocument({ id }: { id: string }) {
           <Printer size={17} />
           Print / save PDF
         </button>
-        <p>
-          For browser printing, turn off Headers and footers in the print
-          dialog. The downloaded PDF has no browser URL or date headers.
-        </p>
+        <p>Print or save this bill using the layout shown below.</p>
       </div>
       {error && (
         <p className="staff-error" role="alert">
@@ -100,8 +100,8 @@ export function BillDocument({ id }: { id: string }) {
             <header>
               <img
                 src="/brand/dences-original.jpg"
-                width={70}
-                height={70}
+                width={104}
+                height={104}
                 alt="Dences logo"
               />
               <div>
@@ -114,12 +114,8 @@ export function BillDocument({ id }: { id: string }) {
             </header>
             <div className="bill-heading">
               <div>
-                <h2>
-                  {bill.status === "PAID"
-                    ? "Payment receipt"
-                    : "Unpaid invoice"}
-                </h2>
-                <strong>{bill.number}</strong>
+                <h2>Invoice</h2>
+                <strong>Invoice No. {bill.number}</strong>
               </div>
               <strong className="bill-paid">
                 {bill.status === "PAID" ? "PAID" : "NOT PAID"}

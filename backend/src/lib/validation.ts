@@ -14,7 +14,7 @@ export const productInput = z.object({
     .regex(/^[A-Z0-9-]{4,40}$/)
     .optional(),
   serialized: z.boolean(),
-  sellingPrice: minor,
+  sellingPrice: minor.optional(),
   lowStock: z.number().int().min(0).max(10000),
   published: z.boolean(),
   image: z
@@ -34,6 +34,7 @@ export const productInput = z.object({
     .default([]),
 });
 export const deviceDetailsInput = z.object({
+  sellingPrice: minor.positive().optional(),
   osVersion: text(50).default(""),
   batteryHealth: z.number().int().min(0).max(100).nullable().default(null),
   warranty: text(500).nullable().default(null),
@@ -42,6 +43,7 @@ export const stockInput = z.object({
   productId: id,
   quantity: z.number().int().min(1).max(10000),
   unitCost: minor,
+  sellingPrice: minor.positive().optional(),
   supplier: text().default(""),
   reference: text().default(""),
   operationId,

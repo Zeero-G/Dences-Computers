@@ -20,7 +20,7 @@ One business with two separate shop inventories and one catalogue. Receive produ
 
 ## Capabilities and Constraints
 
-Owner/admin create/edit catalogue items, receive costed quantity or serialized stock, generate QR device stickers and view costs/profit. Workers see selling prices and can set an agreed price per bill without changing the catalogue price, bill and record verified payments, but cannot edit inventory or see acquisition costs. Model groups combine colour/storage variants into one customer listing; each variant retains separate stock, price and barcode. Owner inventory expands by model → storage → colour → individual device, with available counts. Each serialized device stores its actual OS version, optional battery health and IMEIs; phones require IMEI without a separate serial. Warranty is selected and snapshotted only at sale, with configurable new-phone/accessory suggestions. Search includes device identifiers. APIs enforce roles and shop scope. Phone listings show price, storage, colour and product warranty; device OS/battery/identifiers remain staff-only.
+Owner/admin create/edit catalogue items, receive costed quantity or serialized stock, generate QR device stickers and view costs/profit. Workers see selling prices and can set an agreed price per bill without changing the catalogue price, bill and record verified payments, but cannot edit inventory or see acquisition costs. Model groups combine colour/storage variants into one customer listing; each variant retains separate stock and barcode. Product creation does not require a selling price. Receiving sets selling prices: individually per serialized device to reflect battery health/condition, or per item for quantity stock. Billing selects the exact device and uses its saved price; staff stock views show price ranges. Existing device prices are preserved. Owner inventory shows a flat stock overview with colour/storage variants, visible available counts, stock filters and expandable individual device details. Each serialized device stores its actual OS version, optional battery health and IMEIs; phones require IMEI without a separate serial. Warranty is selected and snapshotted only at sale, with configurable new-phone/accessory suggestions. Search includes device identifiers. Workspace section and shop are kept in the URL so refresh and browser navigation retain the current view. APIs enforce roles and shop scope. Phone listings show price, storage, colour and product warranty; device OS/battery/identifiers remain staff-only.
 
 Customer requests submit to the backend with server-selected prices; optional receipt evidence is private and subject to review. No gateway. Full payment is required before releasing goods. Unpaid invoices do not reserve or deduct stock. Sample catalogue records are removed; only published database products appear.
 
@@ -33,6 +33,8 @@ Dences Computers & Mobile. Supplied angular white logo, General Sans, neutral pa
 ## Evidence on Hand
 
 The original Figma commerce screens and branding informed the storefront. The user supplied the shop address and updated permissions. Shop phone, actual products/prices/photos and final business policies still need owner entry. Never invent them.
+
+Admin System activity includes a confirmed, permanent business-data reset across all shops. It keeps staff/auth accounts, shop settings, receipt sequences and audit history, and records the reset. Reset retries cannot erase data added afterward.
 
 ## Product Principles
 
