@@ -8,10 +8,17 @@ export function DeviceFields({
   prefix,
   unit,
   receiving = false,
+  showSellingPrice = true,
+  detailsRequired = false,
   product,
 }: {
   receiving?: boolean;
-  product?: Item;
+  showSellingPrice?: boolean;
+  detailsRequired?: boolean;
+  product?: Pick<
+    Item,
+    "name" | "groupName" | "brand" | "category" | "color" | "storage"
+  >;
   prefix: string;
   unit?: Item["units"][number];
 }) {
@@ -34,10 +41,12 @@ export function DeviceFields({
         model={product?.groupName || product?.name || ""}
         brand={product?.brand || ""}
         initialColor={unit?.color ?? product?.color ?? ""}
+        required={detailsRequired}
       />
       <label className="staff-field">
         <span>Storage</span>
         <input
+          required={detailsRequired}
           name={`${prefix}storage`}
           maxLength={100}
           defaultValue={unit?.storage ?? product?.storage ?? ""}
@@ -55,26 +64,32 @@ export function DeviceFields({
       </label>
       <label className="staff-field">
         <span>Phone condition grade</span>
-        <select name={`${prefix}grade`} defaultValue={unit?.grade ?? ""}>
+        <select
+          name={`${prefix}grade`}
+          required={detailsRequired}
+          defaultValue={unit?.grade ?? ""}
+        >
           <option value="">Not recorded</option>
           <option>A</option>
           <option>AB</option>
           <option>B</option>
         </select>
       </label>
-      <label className="staff-field">
-        <span>Selling price (LKR) *</span>
-        <input
-          name={`${prefix}sellingPrice`}
-          type="number"
-          min="0.01"
-          step="0.01"
-          required
-          defaultValue={
-            unit?.sellingPrice == null ? "" : unit.sellingPrice / 100
-          }
-        />
-      </label>
+      {showSellingPrice && (
+        <label className="staff-field">
+          <span>Selling price (LKR) *</span>
+          <input
+            name={`${prefix}sellingPrice`}
+            type="number"
+            min="0.01"
+            step="0.01"
+            required
+            defaultValue={
+              unit?.sellingPrice == null ? "" : unit.sellingPrice / 100
+            }
+          />
+        </label>
+      )}
       <label className="staff-field">
         <span>
           {isIPhone(product) ? "iOS version" : "iOS / Android version"}

@@ -160,6 +160,7 @@ model StockMovement {
   createdAt DateTime @default(now())
 }
 model Sale {
+  exchange Json?
   id String @id @default(cuid())
   shopId String
   shop Shop @relation(fields:[shopId],references:[id])

@@ -32,3 +32,5 @@ export {
   correctExpense,
   correctSalary,
 } from "../../../backend/src/modules/corrections";
+
+export { exchanges } from "../../../backend/src/modules/exchanges";

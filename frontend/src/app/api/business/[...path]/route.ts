@@ -231,6 +231,16 @@ async function handle(
             url.searchParams.get("q") ?? "",
           ),
         );
+      if (route === "exchanges")
+        return reply(
+          await business.exchanges(
+            user,
+            shop,
+            url.searchParams.get("period") ?? "all",
+            url.searchParams.get("q") ?? "",
+            Number(url.searchParams.get("offset") ?? 0),
+          ),
+        );
       if (route === "sales") return reply(await business.sales(user, shop));
       if (path[0] === "sales" && path[1])
         return reply(await business.getSale(user, path[1]));

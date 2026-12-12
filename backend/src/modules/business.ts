@@ -1,4 +1,5 @@
 import { normalizeDeviceOs } from "../lib/device-os.ts";
+import { exchangeBalance, saleEarnings } from "../lib/exchange.ts";
 import { stockPriceRange } from "../lib/stock-price.ts";
 import { DEFAULT_MOBILE_TERMS } from "../lib/billing-copy.ts";
 import { createHash, randomUUID, randomInt } from "node:crypto";
@@ -93,6 +94,10 @@ export async function catalogue() {
     orderBy: { createdAt: "desc" },
   });
   return rows
+    .map((p) => ({
+      ...p,
+      units: p.units.filter((u) => (u.sellingPrice ?? p.sellingPrice) > 0),
+    }))
     .filter((p) => stockPriceRange(p).sellingPrice > 0)
     .map((p) => ({
       id: p.id,
@@ -123,7 +128,9 @@ export async function catalogue() {
             ? p.shop.newPhoneWarranty || "Warranty confirmed at sale"
             : "Warranty confirmed at sale",
       specs: p.category === "Phones" ? [] : p.specs,
-      available: p.lots.reduce((s, l) => s + l.remaining, 0),
+      available: p.serialized
+        ? p.units.length
+        : p.lots.reduce((s, l) => s + l.remaining, 0),
       shopId: p.shopId,
     }));
 }
@@ -711,6 +718,10 @@ export async function createSale(actor: Actor, input: unknown) {
     throw new BusinessError(
       "Choose payment method and record the bank transfer reference",
     );
+  if (data.exchange && !data.paid)
+    throw new BusinessError(
+      "Exchange requires verified settlement before stock changes",
+    );
   const requestHash = hash(data);
   const saleId = await atomic(async (tx) => {
     const prior = await tx.sale.findUnique({
@@ -753,6 +764,11 @@ export async function createSale(actor: Actor, input: unknown) {
           "Select or scan the individual device to use its selling price",
         );
       const catalogPrice = unit?.sellingPrice ?? p.sellingPrice;
+      if (unit && catalogPrice <= 0)
+        throw new BusinessError(
+          "An owner or admin must set this device's resale price in Inventory before billing",
+          409,
+        );
       const unitPrice = l.unitPrice ?? catalogPrice;
       lines.push({
         productId: p.id,
@@ -792,8 +808,66 @@ export async function createSale(actor: Actor, input: unknown) {
       throw new BusinessError(
         "Bill total must be positive and within the supported amount",
       );
+    let exchange: Prisma.InputJsonValue | undefined;
+    if (data.exchange) {
+      // Both receipt and outgoing allocation commit in this serializable transaction.
+      const incoming = data.exchange;
+      if (
+        !lines.every((line) => line.unitIds.length === 1 && line.quantity === 1)
+      )
+        throw new BusinessError(
+          "Exchange requires individually selected devices",
+        );
+      const outgoing = await tx.product.findMany({
+        where: { id: { in: lines.map((line) => line.productId) } },
+      });
+      if (outgoing.some((p) => p.category !== "Phones"))
+        throw new BusinessError("Choose a shop phone for this exchange");
+      if (incoming.imei === incoming.imei2)
+        throw new BusinessError("The two IMEIs must be different");
+      const identifiers = [incoming.imei, incoming.imei2].filter(
+        Boolean,
+      ) as string[];
+      if (
+        await tx.stockUnit.count({
+          where: {
+            sold: false,
+            OR: [
+              { imei: { in: identifiers } },
+              { imei2: { in: identifiers } },
+              { serial: { in: identifiers } },
+            ],
+          },
+        })
+      )
+        throw new BusinessError(
+          "The customer phone is already available in shop stock; check its IMEI",
+          409,
+        );
+      // The customer phone is an immutable bill detail, never an inventory receipt.
+      exchange = json({
+        kind: "BILL_ONLY",
+        name: incoming.name,
+        brand: incoming.brand,
+        imei: incoming.imei,
+        imei2: incoming.imei2,
+        color: incoming.color,
+        storage: incoming.storage,
+        grade: incoming.grade,
+        osVersion: normalizeDeviceOs(
+          { name: incoming.name, brand: incoming.brand, category: "Phones" },
+          incoming.osVersion,
+        ),
+        batteryHealth: incoming.batteryHealth,
+        importCountry: incoming.importCountry,
+        value: incoming.value,
+        balance: total - incoming.value,
+        notes: incoming.notes,
+      });
+    }
     const sale = await tx.sale.create({
       data: {
+        ...(exchange ? { exchange } : {}),
         shopId: shop.id,
         number: `${shop.id.toUpperCase()}-${String(shop.billSequence).padStart(7, "0")}`,
         operationId: data.operationId,
@@ -827,6 +901,8 @@ export async function createSale(actor: Actor, input: unknown) {
       shop.id,
     );
     if (data.paid) await allocate(tx, actor, sale.id);
+    if (exchange)
+      await event(tx, actor, "PHONE_EXCHANGED", sale.id, exchange, shop.id);
     return sale.id;
   });
   return getSale(actor, saleId);
@@ -867,7 +943,7 @@ export async function getSale(actor: Actor, saleId: string) {
   });
   shopAccess(actor, sale.shopId);
   const { cost, requestHash: _hash, ...safe } = sale;
-  const canEdit = ["owner", "admin"].includes(actor.role);
+  const canEdit = !sale.exchange && ["owner", "admin"].includes(actor.role);
   const revisions = canEdit
     ? await database().saleRevision.findMany({
         where: { saleId },
@@ -895,7 +971,7 @@ export async function getSale(actor: Actor, saleId: string) {
     canEdit,
     ...(canEdit ? { revisions } : {}),
     ...(["owner", "admin"].includes(actor.role)
-      ? { cost, profit: sale.total - cost }
+      ? { cost, ...saleEarnings(sale) }
       : {}),
   };
 }
@@ -986,10 +1062,9 @@ export async function finances(actor: Actor, shopId: string, period = "all") {
   const start = reportStart(period);
   const range = start ? { gte: start } : undefined;
   const [paid, expenses, salaries, employees, payments] = await Promise.all([
-    db.sale.aggregate({
+    db.sale.findMany({
       where: { shopId, status: "PAID", paidAt: range },
-      _sum: { total: true, cost: true },
-      _count: true,
+      select: { total: true, cost: true, exchange: true },
     }),
     db.expense.findMany({
       where: { shopId, createdAt: range },
@@ -1006,18 +1081,32 @@ export async function finances(actor: Actor, shopId: string, period = "all") {
       orderBy: { createdAt: "desc" },
     }),
   ]);
-  const revenue = paid._sum.total ?? 0,
-    cost = paid._sum.cost ?? 0,
+  const revenue = paid.reduce((sum, s) => sum + s.total, 0),
+    cost = paid.reduce((sum, s) => sum + s.cost, 0),
+    exchangeCollected = paid.reduce(
+      (sum, s) => sum + exchangeBalance(s.exchange),
+      0,
+    ),
     expenseTotal = expenses.reduce((s, e) => s + e.amount, 0),
     salaryTotal = salaries._sum.amount ?? 0;
   return {
     revenue,
     cost,
-    grossProfit: revenue - cost,
+    phoneMargin: revenue - cost,
+    exchangeCollected,
+    cashCollected: paid.reduce(
+      (sum, s) =>
+        sum +
+        (s.exchange
+          ? s.total - Number((s.exchange as { value: number }).value)
+          : s.total),
+      0,
+    ),
+    grossProfit: revenue - cost + exchangeCollected,
     expenseTotal,
     salaryTotal,
-    netProfit: revenue - cost - expenseTotal - salaryTotal,
-    paidBills: paid._count,
+    netProfit: revenue - cost + exchangeCollected - expenseTotal - salaryTotal,
+    paidBills: paid.length,
     expenses,
     employees,
     payments,

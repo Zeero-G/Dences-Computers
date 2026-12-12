@@ -4728,3 +4728,126 @@ body:has(.label-page) {
     display: none !important;
   }
 }
+
+.staff-exchange-form {
+  display: grid;
+  gap: 26px;
+  max-width: 980px;
+}
+.staff-exchange-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 20px 0;
+  border: 0;
+  border-top: 1px solid var(--line, #e6e6e6);
+}
+.staff-exchange-form legend {
+  padding: 0 12px 0 0;
+  font-weight: 600;
+}
+.staff-exchange-form p {
+  line-height: 1.6;
+}
+.staff-exchange-form .button {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.exchange-view-switch {
+  justify-content: flex-start;
+  margin-bottom: 22px;
+}
+.exchange-scanner {
+  margin-bottom: 20px;
+}
+.exchange-bill-preview,
+.exchange-settlement {
+  margin-top: 18px;
+  padding: 18px;
+  background: #f5f5f5;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.exchange-bill-preview h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.exchange-bill-preview p {
+  margin: 7px 0 0;
+}
+.exchange-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 32px;
+  margin: 0;
+}
+.exchange-amounts > div {
+  min-width: 120px;
+}
+.exchange-amounts dt {
+  font-size: 13px;
+  color: #626262;
+}
+.exchange-amounts dd {
+  margin: 8px 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.exchange-history-tools {
+  margin-bottom: 24px;
+}
+.exchange-history-list {
+  margin: 22px 0;
+}
+.exchange-history-record {
+  border-top: 1px solid #e6e6e6;
+  padding: 24px 0;
+  overflow-wrap: anywhere;
+}
+.exchange-history-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.exchange-history-heading h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.exchange-history-heading p,
+.exchange-phones p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.exchange-history-heading > a {
+  flex-shrink: 0;
+}
+.exchange-phones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin: 24px 0;
+}
+.exchange-phones > div {
+  min-width: 0;
+}
+.exchange-phones h4 {
+  margin: 0;
+  font-size: 14px;
+}
+@media (max-width: 767px) {
+  .exchange-phones {
+    grid-template-columns: 1fr;
+  }
+  .exchange-history-heading {
+    flex-wrap: wrap;
+  }
+  .exchange-history-tools > .staff-field {
+    flex-basis: 100%;
+  }
+  .exchange-scanner > .button {
+    width: 100%;
+  }
+}

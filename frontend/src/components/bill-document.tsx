@@ -20,6 +20,21 @@ export type Bill = {
   number: string;
   status: string;
   total: number;
+  exchange?: {
+    name: string;
+    brand?: string;
+    color?: string;
+    storage?: string;
+    grade?: string;
+    osVersion?: string;
+    batteryHealth?: number | null;
+    importCountry?: string;
+    imei2?: string;
+    notes?: string;
+    imei: string;
+    value: number;
+    balance: number;
+  } | null;
   customerAddress: string;
   workerName: string;
   soldByName: string;
@@ -276,9 +291,53 @@ export function BillDocument({ id }: { id: string }) {
               </p>
             )}
             <div className="bill-total">
-              <span>Total (LKR)</span>
+              <span>
+                {bill.exchange ? "Shop phone price (LKR)" : "Total (LKR)"}
+              </span>
               <strong>{cash(bill.total)}</strong>
             </div>
+            {bill.exchange && (
+              <div>
+                <h3>Customer phone accepted</h3>
+                <p>
+                  {[
+                    bill.exchange.name,
+                    bill.exchange.color,
+                    bill.exchange.storage,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                <p>
+                  IMEI: {bill.exchange.imei}
+                  {bill.exchange.imei2 ? ` / ${bill.exchange.imei2}` : ""}
+                </p>
+                <p>
+                  {[
+                    bill.exchange.grade ? `Grade ${bill.exchange.grade}` : "",
+                    bill.exchange.osVersion,
+                    bill.exchange.batteryHealth != null
+                      ? `Battery ${bill.exchange.batteryHealth}%`
+                      : "",
+                    bill.exchange.importCountry,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                {bill.exchange.notes && <p>{bill.exchange.notes}</p>}
+                <p>Agreed customer phone value: {cash(bill.exchange.value)}</p>
+                <p>
+                  <strong>
+                    {bill.exchange.balance < 0
+                      ? "Refund paid to customer"
+                      : bill.exchange.balance > 0
+                        ? "Balance paid by customer"
+                        : "Even exchange"}
+                    : {cash(Math.abs(bill.exchange.balance))}
+                  </strong>
+                </p>
+              </div>
+            )}
             <p>
               Payment:{" "}
               {bill.status === "PAID"

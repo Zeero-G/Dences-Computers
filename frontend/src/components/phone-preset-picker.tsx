@@ -119,11 +119,13 @@ export function PhoneColorField({
   brand,
   initialColor,
   name = "color",
+  required = false,
 }: {
   model: string;
   brand: string;
   initialColor: string;
   name?: string;
+  required?: boolean;
 }) {
   const ref = useRef<HTMLLabelElement>(null);
   const [identity, setIdentity] = useState({ model, brand });
@@ -159,6 +161,8 @@ export function PhoneColorField({
         <>
           <input
             name={name}
+            aria-label="Colour"
+            required={required}
             maxLength={100}
             value={color}
             onChange={(e) => setColor(e.target.value)}
@@ -177,6 +181,8 @@ export function PhoneColorField({
       ) : (
         <select
           name={name}
+          aria-label="Colour"
+          required={required}
           value={color}
           onChange={(e) => {
             if (e.target.value === "__manual") setManual(true);

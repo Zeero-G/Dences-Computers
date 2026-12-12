@@ -262,6 +262,7 @@ function Trend({ rows }: { rows: Statistics["trend"] }) {
                 <th>Time</th>
                 <th>Income</th>
                 <th>Expenses + salaries</th>
+                <th>Exchange balances</th>
               </tr>
             </thead>
             <tbody>
@@ -270,6 +271,7 @@ function Trend({ rows }: { rows: Statistics["trend"] }) {
                   <td>{row.label}</td>
                   <td>{cash(row.income)}</td>
                   <td>{cash(row.expenses)}</td>
+                  <td>{cash(row.exchangeCollected)}</td>
                 </tr>
               ))}
             </tbody>
@@ -399,11 +401,14 @@ export function StatisticsPanel({
             </p>
             <dl className="statistics-totals">
               {[
-                ["Sales income", cash(data.totals.income)],
+                ["Shop sales value", cash(data.totals.income)],
+                ["Payments collected", cash(data.totals.cashCollected)],
                 ["Cost of sold stock", cash(data.totals.stockCost)],
                 ["Shop expenses", cash(data.totals.expenses)],
                 ["Salary payments", cash(data.totals.salaries)],
-                ["Recorded profit", cash(data.totals.profit)],
+                ["Shop phone / item margin", cash(data.totals.phoneMargin)],
+                ["Exchange balances", cash(data.totals.exchangeCollected)],
+                ["Total recorded profit", cash(data.totals.profit)],
                 ["Items sold", data.totals.units.toLocaleString("en-LK")],
               ].map(([label, value]) => (
                 <div key={label}>
@@ -433,7 +438,10 @@ export function StatisticsPanel({
               <h3>Income and expenses over time</h3>
               <p className="staff-hint">
                 Operating expenses include shop expenses and salary payments.
-                Recorded profit also deducts the cost of sold stock.
+                Total recorded profit adds exchange balances to the shop phone
+                margin, then deducts expenses and salaries. Sales value includes
+                the customer phone’s agreed value; payments collected shows the
+                amount received.
               </p>
               <Trend rows={data.trend} />
             </section>

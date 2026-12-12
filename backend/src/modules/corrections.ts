@@ -221,6 +221,12 @@ export async function correctBill(
       },
     });
     shopAccess(actor, before.shopId);
+    if (before.exchange)
+      throw new BusinessError(
+        "Exchange bills are final records and cannot be edited here",
+        409,
+      );
+
     if (await prior(tx, actor, data.operationId, saleId, requestHash)) return;
     if (before.version !== data.version)
       throw new BusinessError("This bill changed. Reload before editing", 409);

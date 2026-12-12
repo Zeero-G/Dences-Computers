@@ -200,9 +200,47 @@ export async function billPdf(actor: Actor, id: string) {
   );
   if (discount) paragraph(`Total discount: LKR ${money(discount)}`);
   ensure(65);
-  text("TOTAL (LKR)", 345, y, 12, true);
+  text(bill.exchange ? "PHONE PRICE (LKR)" : "TOTAL (LKR)", 335, y, 12, true);
   text(money(bill.total), 477, y, 12, true);
   y -= 25;
+  if (bill.exchange) {
+    const exchange = bill.exchange as {
+      name: string;
+      imei2?: string;
+      color?: string;
+      storage?: string;
+      grade?: string;
+      osVersion?: string;
+      batteryHealth?: number | null;
+      importCountry?: string;
+      notes?: string;
+      imei: string;
+      value: number;
+      balance: number;
+    };
+    paragraph(
+      `Customer phone: ${[exchange.name, exchange.color, exchange.storage].filter(Boolean).join(" / ")}`,
+    );
+    paragraph(
+      `IMEI: ${exchange.imei}${exchange.imei2 ? ` / ${exchange.imei2}` : ""}`,
+    );
+    const details = [
+      exchange.grade ? `Grade ${exchange.grade}` : "",
+      exchange.osVersion,
+      exchange.batteryHealth != null
+        ? `Battery ${exchange.batteryHealth}%`
+        : "",
+      exchange.importCountry,
+    ]
+      .filter(Boolean)
+      .join(" / ");
+    if (details) paragraph(details);
+    if (exchange.notes) paragraph(exchange.notes);
+    paragraph(`Agreed customer phone value: LKR ${money(exchange.value)}`);
+    paragraph(
+      `${exchange.balance < 0 ? "Refund paid" : exchange.balance > 0 ? "Balance paid by customer" : "Even exchange"}: LKR ${money(Math.abs(exchange.balance))}`,
+    );
+  }
   paragraph(
     `Payment: ${bill.status === "PAID" ? bill.paymentMethod || "Paid" : "Not received"}${bill.paymentMethod === "TRANSFER" && bill.paymentReference ? ` / ${bill.paymentReference}` : ""}`,
   );

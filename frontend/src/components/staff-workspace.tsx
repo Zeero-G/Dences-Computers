@@ -6,6 +6,7 @@ import {
 } from "./device-fields";
 import { FinanceCorrectionForm } from "./finance-correction-form";
 import { CorrectionDetails } from "./record-correction-details";
+import { ExchangePanel } from "./exchange-panel";
 import { StatisticsPanel } from "./statistics-panel";
 import { normalizeDeviceOs } from "../../../backend/src/lib/device-os";
 import { DEFAULT_MOBILE_TERMS } from "../../../backend/src/lib/billing-copy";
@@ -79,6 +80,9 @@ type RequestRow = {
 };
 type Finances = {
   revenue: number;
+  cashCollected: number;
+  phoneMargin: number;
+  exchangeCollected: number;
   cost: number;
   grossProfit: number;
   expenseTotal: number;
@@ -159,6 +163,7 @@ export function StaffWorkspace() {
   const requestedTab = params.get("tab") ?? "Billing";
   const allowedTabs = [
     "Billing",
+    "Exchange",
     "Orders",
     "Inventory",
     "Sold items",
@@ -717,6 +722,7 @@ export function StaffWorkspace() {
   const tabs = [
     { name: "My account", icon: ShieldCheck },
     { name: "Billing", icon: ReceiptText },
+    { name: "Exchange", icon: ReceiptText },
     { name: "Inventory", icon: Boxes },
     { name: "Sold items", icon: ReceiptText },
     { name: "Orders", icon: ClipboardList },
@@ -786,21 +792,23 @@ export function StaffWorkspace() {
             <p>
               {tab === "Billing"
                 ? "Scan, check the bill, then record payment."
-                : tab === "Inventory"
-                  ? "Every item, in its right shop."
-                  : tab === "Orders"
-                    ? "Customer requests, payment evidence and handover."
-                    : tab === "Statistics"
-                      ? "Sales, stock performance and recorded business costs."
-                      : tab === "Sold items"
-                        ? "Completed sales and device history for this shop."
-                        : tab === "Money & salaries"
-                          ? "Recorded sales, operating costs and salary payments."
-                          : tab === "Team"
-                            ? "Individual accounts with clear responsibilities."
-                            : tab === "Shop settings"
-                              ? "The details printed on new bills."
-                              : "A record of privileged and business actions."}
+                : tab === "Exchange"
+                  ? "Trade in a customer phone and settle the difference."
+                  : tab === "Inventory"
+                    ? "Every item, in its right shop."
+                    : tab === "Orders"
+                      ? "Customer requests, payment evidence and handover."
+                      : tab === "Statistics"
+                        ? "Sales, stock performance and recorded business costs."
+                        : tab === "Sold items"
+                          ? "Completed sales and device history for this shop."
+                          : tab === "Money & salaries"
+                            ? "Recorded sales, operating costs and salary payments."
+                            : tab === "Team"
+                              ? "Individual accounts with clear responsibilities."
+                              : tab === "Shop settings"
+                                ? "The details printed on new bills."
+                                : "A record of privileged and business actions."}
             </p>
           </div>
           <Field label="Current shop">
@@ -831,6 +839,15 @@ export function StaffWorkspace() {
           {success && <p className="staff-success">{success}</p>}
           {loading && <p role="status">Refreshing shop records…</p>}
         </div>
+        {tab === "Exchange" && (
+          <ExchangePanel
+            key={shopId}
+            shopId={shopId}
+            items={items}
+            canManage={canManage}
+            onComplete={() => setRevision((n) => n + 1)}
+          />
+        )}
         {tab === "Billing" && (
           <>
             <div className="staff-billing">
@@ -2159,9 +2176,12 @@ export function StaffWorkspace() {
             </div>
             <dl className="statistics-totals">
               {[
-                ["Sales received", finance.revenue],
+                ["Shop sales value", finance.revenue],
+                ["Payments collected", finance.cashCollected],
                 ["Cost of sold items", finance.cost],
-                ["Gross profit", finance.grossProfit],
+                ["Shop phone / item margin", finance.phoneMargin],
+                ["Exchange balances", finance.exchangeCollected],
+                ["Total profit before expenses", finance.grossProfit],
                 ["Expenses", finance.expenseTotal],
                 ["Salaries paid", finance.salaryTotal],
                 ["Net recorded profit", finance.netProfit],
@@ -2175,7 +2195,9 @@ export function StaffWorkspace() {
             <p className="staff-hint">
               Selected period for this shop. Weeks begin Monday. Unpaid bills
               are excluded. These figures include recorded expenses and salary
-              payments, not a statutory accounting ledger.
+              payments, not a statutory accounting ledger. For exchanges, total
+              profit includes the shop phone margin plus the balance collected.
+              Payments collected excludes the customer phone’s agreed value.
             </p>
             <div className="staff-management-grid">
               <section>

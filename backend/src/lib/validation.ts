@@ -69,7 +69,26 @@ export const stockInput = z.object({
     .max(500)
     .default([]),
 });
+export const exchangeInput = z.object({
+  name: text(150).min(1, "Choose or enter the customer phone model"),
+  brand: text(100).min(1, "Enter the customer phone brand"),
+  imei: z.string().regex(/^\d{15}$/, "Enter a 15-digit IMEI"),
+  imei2: z
+    .string()
+    .regex(/^\d{15}$/)
+    .optional(),
+  value: minor.positive(),
+  color: text(100).min(1),
+  storage: text(100).min(1),
+  grade: z.enum(["A", "AB", "B"]),
+  osVersion: text(50).default(""),
+  batteryHealth: z.number().int().min(0).max(100).nullable().default(null),
+  importCountry: text(100).default(""),
+  notes: text(1000).default(""),
+  verified: z.literal(true, "Confirm the phone inspection and payment/refund"),
+});
 export const saleInput = z.object({
+  exchange: exchangeInput.optional(),
   shopId: id,
   operationId,
   customerAddress: text(500).min(1, "Customer address is required"),

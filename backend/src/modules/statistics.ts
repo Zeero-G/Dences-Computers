@@ -1,3 +1,4 @@
+import { exchangeBalance } from "../lib/exchange.ts";
 import { database } from "../lib/db.ts";
 import { BusinessError, shopAccess, type Actor } from "../lib/policy.ts";
 import { reportStart } from "./business.ts";
@@ -25,7 +26,7 @@ export async function statistics(
       const [sales, lines, expenses, salaries, products] = await Promise.all([
         tx.sale.findMany({
           where: { shopId, status: "PAID", paidAt: range },
-          select: { total: true, cost: true, paidAt: true },
+          select: { total: true, cost: true, paidAt: true, exchange: true },
         }),
         tx.$queryRaw<
           {
@@ -95,6 +96,18 @@ export async function statistics(
         a.name.localeCompare(b.name),
     );
   const income = data.sales.reduce((sum, s) => sum + s.total, 0);
+  const exchangeCollected = data.sales.reduce(
+    (sum, s) => sum + exchangeBalance(s.exchange),
+    0,
+  );
+  const cashCollected = data.sales.reduce(
+    (sum, s) =>
+      sum +
+      (s.exchange
+        ? s.total - Number((s.exchange as { value: number }).value)
+        : s.total),
+    0,
+  );
   const stockCost = data.sales.reduce((sum, s) => sum + s.cost, 0);
   const expenses = data.expenses.reduce((sum, r) => sum + r.amount, 0);
   const salaries = data.salaries.reduce((sum, r) => sum + r.amount, 0);
@@ -124,12 +137,16 @@ export async function statistics(
       }).format(date),
       income: 0,
       expenses: 0,
+      exchangeCollected: 0,
     };
   });
   const buckets = new Map(trend.map((r) => [r.key, r]));
   for (const sale of data.sales) {
     const row = sale.paidAt ? buckets.get(key(sale.paidAt)) : null;
-    if (row) row.income += sale.total;
+    if (row) {
+      row.income += sale.total;
+      row.exchangeCollected += exchangeBalance(sale.exchange);
+    }
   }
   for (const expense of [...data.expenses, ...data.salaries]) {
     const row = buckets.get(key(expense.createdAt));
@@ -155,8 +172,11 @@ export async function statistics(
       stockCost,
       expenses,
       salaries,
-      grossProfit: income - stockCost,
-      profit: income - stockCost - expenses - salaries,
+      phoneMargin: income - stockCost,
+      exchangeCollected,
+      cashCollected,
+      grossProfit: income - stockCost + exchangeCollected,
+      profit: income - stockCost + exchangeCollected - expenses - salaries,
       paidBills: data.sales.length,
       units: items.reduce((sum, i) => sum + i.quantity, 0),
       discount: items.reduce((sum, i) => sum + i.discount, 0),
