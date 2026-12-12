@@ -34,6 +34,11 @@ export const productInput = z.object({
     .default([]),
 });
 export const deviceDetailsInput = z.object({
+  unitCost: minor.optional(),
+  color: text(100).optional(),
+  storage: text(100).optional(),
+  importCountry: text(100).default(""),
+  grade: z.enum(["", "A", "AB", "B"]).default(""),
   sellingPrice: minor.positive().optional(),
   osVersion: text(50).default(""),
   batteryHealth: z.number().int().min(0).max(100).nullable().default(null),
@@ -67,10 +72,14 @@ export const stockInput = z.object({
 export const saleInput = z.object({
   shopId: id,
   operationId,
-  customer: text(150).default(""),
-  phone: text(30).default(""),
+  customerAddress: text(500).min(1, "Customer address is required"),
+  customer: text(150).min(1, "Customer name is required"),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^[+0-9 ()-]{7,30}$/, "Enter a valid customer phone number"),
   paid: z.boolean(),
-  method: z.enum(["CASH", "CARD", "TRANSFER"]).optional(),
+  method: z.enum(["CASH", "CARD", "TRANSFER"]),
   reference: text(100).default(""),
   lines: z
     .array(
@@ -104,6 +113,7 @@ export const expenseInput = paymentInput.extend({
   shopId: id,
   operationId,
   title: text().min(1),
+  description: text(2000).default(""),
   amount: minor.positive(),
 });
 export const shopInput = z.object({
@@ -148,4 +158,34 @@ export const requestInput = z
       ctx.addIssue({ code: "custom", message: "Delivery address is required" });
     if (value.kind !== "order" && !value.message)
       ctx.addIssue({ code: "custom", message: "Tell us what you need" });
+  });
+
+const correctionFields = {
+  operationId,
+  version: z.number().int().min(0),
+  reason: text(500).min(3, "Explain the correction"),
+};
+export const expenseCorrectionInput = expenseInput
+  .omit({ shopId: true, operationId: true })
+  .extend(correctionFields);
+export const salaryCorrectionInput = salaryInput
+  .omit({ operationId: true })
+  .extend(correctionFields);
+export const billCorrectionInput = saleInput
+  .omit({ shopId: true, operationId: true, paid: true, lines: true })
+  .extend({
+    ...correctionFields,
+    paymentVerified: z.boolean().default(false),
+    lines: z
+      .array(
+        z.object({
+          originalId: id.optional(),
+          barcode: text(100).min(1),
+          quantity: z.number().int().min(1).max(1000),
+          unitPrice: minor,
+          warranty: text(500).min(1),
+        }),
+      )
+      .min(1)
+      .max(100),
   });

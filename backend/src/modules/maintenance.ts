@@ -15,7 +15,7 @@ export async function clearBusinessData(actor: Actor, input: unknown) {
   return atomic(async (tx) => {
     // Block business writers for the whole reset; delete and audit commit together.
     // Keep auth, shops, receipt sequences and existing activity history intact.
-    await tx.$executeRaw`LOCK TABLE "Shop", "Product", "StockLot", "StockUnit", "StockMovement", "Sale", "SaleLine", "CustomerRequest", "Employee", "SalaryPayment", "Expense", "ProductImage", "AuditEvent", "OutboxEvent" IN ACCESS EXCLUSIVE MODE`;
+    await tx.$executeRaw`LOCK TABLE "StockAllocation", "SaleRevision", "Shop", "Product", "StockLot", "StockUnit", "StockMovement", "Sale", "SaleLine", "CustomerRequest", "Employee", "SalaryPayment", "Expense", "ProductImage", "AuditEvent", "OutboxEvent" IN ACCESS EXCLUSIVE MODE`;
     const prior = await tx.auditEvent.findFirst({
       where: { action: "BUSINESS_DATA_CLEARED", entityId: data.operationId },
     });

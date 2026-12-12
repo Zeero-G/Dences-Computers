@@ -10,10 +10,12 @@ export function PhonePresetPicker({
   canApply,
   initialModel,
   initialBrand,
+  onPhoneSelected,
 }: {
   canApply: boolean;
   initialModel: string;
   initialBrand: string;
+  onPhoneSelected?: () => void;
 }) {
   const [brand, setBrand] = useState<PhoneBrand>(
     ["Apple", "Samsung", "Xiaomi"].includes(initialBrand)
@@ -63,6 +65,7 @@ export function PhonePresetPicker({
                   const chosen = findPhonePreset(value, brand);
                   const form = e.currentTarget.form;
                   if (!chosen || !form) return;
+                  onPhoneSelected?.();
                   for (const [name, next] of Object.entries({
                     name: chosen.model,
                     brand: chosen.brand,
@@ -101,9 +104,9 @@ export function PhonePresetPicker({
           </div>
           <p className="staff-hint">
             Suggestions fill the model, brand and phone category. Choose the
-            actual device’s storage below. Models and storage can always be
-            entered manually; regional options may differ. Prices and stock are
-            never filled automatically.
+            actual colour and storage when receiving each device. Models and
+            storage can always be entered manually; regional options may differ.
+            Prices and stock are never filled automatically.
           </p>
         </fieldset>
       )}
@@ -115,10 +118,12 @@ export function PhoneColorField({
   model,
   brand,
   initialColor,
+  name = "color",
 }: {
   model: string;
   brand: string;
   initialColor: string;
+  name?: string;
 }) {
   const ref = useRef<HTMLLabelElement>(null);
   const [identity, setIdentity] = useState({ model, brand });
@@ -153,7 +158,7 @@ export function PhoneColorField({
       {manual ? (
         <>
           <input
-            name="color"
+            name={name}
             maxLength={100}
             value={color}
             onChange={(e) => setColor(e.target.value)}
@@ -171,7 +176,7 @@ export function PhoneColorField({
         </>
       ) : (
         <select
-          name="color"
+          name={name}
           value={color}
           onChange={(e) => {
             if (e.target.value === "__manual") setManual(true);

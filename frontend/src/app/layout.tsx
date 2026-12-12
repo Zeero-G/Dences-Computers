@@ -4,7 +4,10 @@ import { SiteChrome } from "@/components/site-chrome";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Dences — Computers & Mobile", template: "%s | Dences" },
+  title: {
+    default: "Dences Computers & Mobile",
+    template: "%s | Dences Computers & Mobile",
+  },
   description:
     "Explore phones, laptops and accessories at Dences Computers & Mobile. Browse our catalogue and request a quotation.",
   robots: { index: false, follow: false },

@@ -119,6 +119,7 @@ model StockLot {
   requestHash String?
   createdAt DateTime @default(now())
   units StockUnit[]
+  allocations StockAllocation[]
   @@index([productId,createdAt])
 }
 model StockUnit {
@@ -136,8 +137,16 @@ model StockUnit {
   sellingPrice Int?
   warranty String?
   labelPrintedAt DateTime?
+  unitCost Int?
+  color String @default("")
+  storage String @default("")
+  importCountry String @default("")
+  grade String @default("")
+  receivedAt DateTime @default(now())
+  soldAt DateTime?
   sold Boolean @default(false)
   saleId String?
+  allocations StockAllocation[]
   @@index([productId,sold])
 }
 model StockMovement {
@@ -158,6 +167,9 @@ model Sale {
   operationId String @unique
   requestHash String
   actorId String
+  customerAddress String @default("")
+  workerName String @default("")
+  soldByName String @default("")
   customer String @default("")
   phone String @default("")
   status String @default("UNPAID")
@@ -169,6 +181,10 @@ model Sale {
   createdAt DateTime @default(now())
   termsSnapshot String @default("")
   shopSnapshot Json
+  version Int @default(0)
+  allocationVerified Boolean @default(false)
+  allocations StockAllocation[]
+  revisions SaleRevision[]
   lines SaleLine[]
 }
 model SaleLine {
@@ -185,6 +201,7 @@ model SaleLine {
   condition String
   unitIds Json @default("[]")
   identifiers Json @default("[]")
+  allocations StockAllocation[]
 }
 model CustomerRequest {
   id String @id @default(cuid())
@@ -218,6 +235,7 @@ model Employee {
   payments SalaryPayment[]
 }
 model SalaryPayment {
+  version Int @default(0)
   id String @id @default(cuid())
   employeeId String
   employee Employee @relation(fields:[employeeId],references:[id])
@@ -231,9 +249,11 @@ model SalaryPayment {
   @@unique([employeeId,period])
 }
 model Expense {
+  version Int @default(0)
   id String @id @default(cuid())
   shopId String
   title String
+  description String @default("")
   amount Int
   method String
   reference String @default("")
@@ -262,4 +282,34 @@ model ProductImage {
   id String @id
   data Bytes
   mime String
+}
+
+model StockAllocation {
+  id String @id @default(cuid())
+  saleId String
+  sale Sale @relation(fields:[saleId],references:[id],onDelete:Cascade)
+  saleLineId String
+  line SaleLine @relation(fields:[saleLineId],references:[id],onDelete:Cascade)
+  lotId String
+  lot StockLot @relation(fields:[lotId],references:[id])
+  unitId String?
+  unit StockUnit? @relation(fields:[unitId],references:[id])
+  quantity Int
+  unitCost Int
+  @@index([saleId])
+  @@index([saleLineId])
+  @@index([unitId])
+}
+model SaleRevision {
+  id String @id @default(cuid())
+  saleId String
+  sale Sale @relation(fields:[saleId],references:[id],onDelete:Cascade)
+  version Int
+  snapshot Json
+  actorId String
+  actorName String
+  reason String
+  operationId String @unique
+  createdAt DateTime @default(now())
+  @@unique([saleId,version])
 }

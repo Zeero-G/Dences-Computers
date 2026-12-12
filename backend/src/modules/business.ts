@@ -1,3 +1,4 @@
+import { normalizeDeviceOs } from "../lib/device-os.ts";
 import { stockPriceRange } from "../lib/stock-price.ts";
 import { DEFAULT_MOBILE_TERMS } from "../lib/billing-copy.ts";
 import { createHash, randomUUID, randomInt } from "node:crypto";
@@ -25,7 +26,7 @@ export async function atomic<T>(
   work: (tx: Tx) => Promise<T>,
   db: PrismaClient = database(),
 ): Promise<T> {
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 6; attempt++) {
     try {
       return await db.$transaction(work, {
         isolationLevel: "Serializable",
@@ -40,7 +41,18 @@ export async function atomic<T>(
         failure.code === "P2034" ||
         failure.cause?.originalCode === "40001" ||
         failure.cause?.originalCode === "40P01";
-      if (!retryable || attempt === 3) throw error;
+      if (!retryable) throw error;
+      if (attempt === 5)
+        throw new BusinessError(
+          "Concurrent update; reload and retry this operation",
+          409,
+        );
+      await new Promise((resolve) =>
+        setTimeout(
+          resolve,
+          Math.min(20 * 2 ** attempt, 200) + randomInt(0, 20),
+        ),
+      );
     }
   }
   throw new BusinessError("Concurrent update; retry this operation", 409);
@@ -72,7 +84,10 @@ export async function catalogue() {
     where: { published: true, deletedAt: null },
     include: {
       lots: { select: { remaining: true } },
-      units: { where: { sold: false }, select: { sellingPrice: true } },
+      units: {
+        where: { sold: false },
+        select: { sellingPrice: true, color: true, storage: true },
+      },
       shop: true,
     },
     orderBy: { createdAt: "desc" },
@@ -88,8 +103,18 @@ export async function catalogue() {
       price: stockPriceRange(p).sellingPrice / 100,
       image: p.image,
       summary: p.summary,
-      color: p.color,
-      storage: p.storage,
+      color:
+        p.serialized && p.units.length
+          ? [...new Set(p.units.map((u) => u.color).filter(Boolean))].join(
+              " / ",
+            )
+          : p.color,
+      storage:
+        p.serialized && p.units.length
+          ? [...new Set(p.units.map((u) => u.storage).filter(Boolean))].join(
+              " / ",
+            )
+          : p.storage,
       groupName: p.groupName,
       warranty:
         p.category === "Accessories"
@@ -110,9 +135,9 @@ export async function inventory(actor: Actor, shopId: string, deleted = false) {
     include: {
       lots: true,
       units: {
-        where: { sold: false },
         select: {
           id: true,
+          lotId: true,
           barcode: true,
           serial: true,
           imei: true,
@@ -121,6 +146,16 @@ export async function inventory(actor: Actor, shopId: string, deleted = false) {
           batteryHealth: true,
           sellingPrice: true,
           warranty: true,
+          grade: true,
+          importCountry: true,
+          color: true,
+          storage: true,
+          sold: true,
+          receivedAt: true,
+          soldAt: true,
+          ...(["owner", "admin"].includes(actor.role)
+            ? { unitCost: true }
+            : {}),
         },
       },
     },
@@ -128,11 +163,22 @@ export async function inventory(actor: Actor, shopId: string, deleted = false) {
   });
   return rows.map(({ lots, ...p }) => ({
     ...p,
-    ...stockPriceRange(p),
+    ...stockPriceRange({ ...p, units: p.units.filter((u) => !u.sold) }),
     available: lots.reduce((s, l) => s + l.remaining, 0),
     ...(["owner", "admin"].includes(actor.role)
       ? {
-          stockValue: lots.reduce((s, l) => s + l.remaining * l.unitCost, 0),
+          stockValue: p.serialized
+            ? p.units
+                .filter((u) => !u.sold)
+                .reduce(
+                  (sum, u) =>
+                    sum +
+                    (u.unitCost ??
+                      lots.find((l) => l.id === u.lotId)?.unitCost ??
+                      0),
+                  0,
+                )
+            : lots.reduce((s, l) => s + l.remaining * l.unitCost, 0),
           lots,
         }
       : {}),
@@ -188,7 +234,7 @@ export async function saveProduct(
           );
         data.groupName = sibling.groupName;
       }
-      if (!data.color && !data.storage)
+      if (!data.serialized && !data.color && !data.storage)
         throw new BusinessError(
           "Enter a colour or storage option for a grouped product",
         );
@@ -282,7 +328,16 @@ export async function receiveStock(actor: Actor, input: unknown) {
         where: { lotId: prior.id },
         orderBy: { serial: "asc" },
       });
-      const identity = (rows: typeof data.units) =>
+      const identity = (
+        rows: {
+          serial: string;
+          imei?: string | null;
+          imei2?: string | null;
+          osVersion: string;
+          batteryHealth: number | null;
+          warranty: string | null;
+        }[],
+      ) =>
         rows
           .map((u) => [
             u.serial,
@@ -310,7 +365,11 @@ export async function receiveStock(actor: Actor, input: unknown) {
           "This receiving reference has different device details",
           409,
         );
-      return { ...prior, units };
+      const bySerial = new Map(units.map((unit) => [unit.serial, unit]));
+      return {
+        ...prior,
+        units: data.units.map((unit) => bySerial.get(unit.serial)!),
+      };
     }
     if (
       p.serialized &&
@@ -348,6 +407,10 @@ export async function receiveStock(actor: Actor, input: unknown) {
     const sellingPrice = data.sellingPrice ?? p.sellingPrice;
     const units = data.units.map((u) => ({
       ...u,
+      osVersion: normalizeDeviceOs(p, u.osVersion),
+      unitCost: u.unitCost ?? data.unitCost,
+      color: u.color ?? p.color,
+      storage: u.storage ?? p.storage,
       sellingPrice: u.sellingPrice ?? data.sellingPrice ?? p.sellingPrice,
     }));
     if (
@@ -368,10 +431,18 @@ export async function receiveStock(actor: Actor, input: unknown) {
         requestHash,
       },
     });
+    const createdUnits = [];
     for (const u of units)
-      await tx.stockUnit.create({
-        data: { ...u, barcode: freshBarcode(), productId: p.id, lotId: lot.id },
-      });
+      createdUnits.push(
+        await tx.stockUnit.create({
+          data: {
+            ...u,
+            barcode: freshBarcode(),
+            productId: p.id,
+            lotId: lot.id,
+          },
+        }),
+      );
     await tx.stockMovement.create({
       data: {
         productId: p.id,
@@ -384,7 +455,7 @@ export async function receiveStock(actor: Actor, input: unknown) {
     await event(tx, actor, "STOCK_RECEIVED", lot.id, data, p.shopId);
     return {
       ...lot,
-      units: await tx.stockUnit.findMany({ where: { lotId: lot.id } }),
+      units: createdUnits,
     };
   });
 }
@@ -408,6 +479,7 @@ export async function updateDevice(
       );
     if (unit.sold)
       throw new BusinessError("Sold device details cannot be changed", 409);
+    data.osVersion = normalizeDeviceOs(unit.product, data.osVersion);
     const updated = await tx.stockUnit.update({ where: { id: unitId }, data });
     await event(
       tx,
@@ -420,7 +492,23 @@ export async function updateDevice(
     return updated;
   });
 }
-async function allocate(tx: Tx, actor: Actor, saleId: string) {
+export type PreferredAllocation = {
+  lotId: string;
+  unitId: string | null;
+  quantity: number;
+  unitCost: number;
+};
+export async function allocate(
+  tx: Tx,
+  actor: Actor,
+  saleId: string,
+  options: {
+    paidAt?: Date;
+    soldByName?: string;
+    preferred?: Map<string, PreferredAllocation[]>;
+    correction?: boolean;
+  } = {},
+) {
   const sale = await tx.sale.findUniqueOrThrow({
     where: { id: saleId },
     include: { lines: true },
@@ -432,7 +520,11 @@ async function allocate(tx: Tx, actor: Actor, saleId: string) {
     const p = await tx.product.findUniqueOrThrow({
       where: { id: line.productId },
     });
-    if (p.deletedAt)
+    const preferred = options.preferred?.get(line.id) ?? [];
+    if (
+      p.deletedAt &&
+      preferred.reduce((sum, a) => sum + a.quantity, 0) < line.quantity
+    )
       throw new BusinessError(
         "Restore the deleted item before taking payment",
         409,
@@ -458,7 +550,11 @@ async function allocate(tx: Tx, actor: Actor, saleId: string) {
           !(
             await tx.stockUnit.updateMany({
               where: { id: u.id, sold: false },
-              data: { sold: true, saleId },
+              data: {
+                sold: true,
+                saleId,
+                soldAt: options.paidAt ?? new Date(),
+              },
             })
           ).count
         )
@@ -472,7 +568,21 @@ async function allocate(tx: Tx, actor: Actor, saleId: string) {
           ).count
         )
           throw new BusinessError("Stock changed; retry", 409);
-        cost += u.lot.unitCost;
+        const unitCost =
+          preferred.find((a) => a.unitId === u.id)?.unitCost ??
+          u.unitCost ??
+          u.lot.unitCost;
+        cost += unitCost;
+        await tx.stockAllocation.create({
+          data: {
+            saleId,
+            saleLineId: line.id,
+            lotId: u.lotId,
+            unitId: u.id,
+            quantity: 1,
+            unitCost,
+          },
+        });
       }
       await tx.saleLine.update({
         where: { id: line.id },
@@ -482,16 +592,54 @@ async function allocate(tx: Tx, actor: Actor, saleId: string) {
             serial: u.serial,
             imei: u.imei,
             imei2: u.imei2,
+            batteryHealth: u.batteryHealth,
+            grade: u.grade,
+            color: u.color,
+            storage: u.storage,
+            importCountry: u.importCountry,
+            receivedAt: u.receivedAt.toISOString(),
           })),
         },
       });
     } else {
       let left = line.quantity;
+      for (const allocation of preferred) {
+        if (!left) break;
+        const quantity = Math.min(left, allocation.quantity);
+        if (
+          !(
+            await tx.stockLot.updateMany({
+              where: {
+                id: allocation.lotId,
+                productId: p.id,
+                remaining: { gte: quantity },
+              },
+              data: { remaining: { decrement: quantity } },
+            })
+          ).count
+        )
+          throw new BusinessError(
+            "Original stock allocation changed; reload the bill",
+            409,
+          );
+        await tx.stockAllocation.create({
+          data: {
+            saleId,
+            saleLineId: line.id,
+            lotId: allocation.lotId,
+            quantity,
+            unitCost: allocation.unitCost,
+          },
+        });
+        cost += quantity * allocation.unitCost;
+        left -= quantity;
+      }
       const lots = await tx.stockLot.findMany({
         where: { productId: p.id, remaining: { gt: 0 } },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       });
       for (const lot of lots) {
+        if (!left) break;
         const quantity = Math.min(left, lot.remaining);
         if (
           !(
@@ -503,6 +651,15 @@ async function allocate(tx: Tx, actor: Actor, saleId: string) {
         )
           throw new BusinessError("Stock changed; retry", 409);
         cost += quantity * lot.unitCost;
+        await tx.stockAllocation.create({
+          data: {
+            saleId,
+            saleLineId: line.id,
+            lotId: lot.id,
+            quantity,
+            unitCost: lot.unitCost,
+          },
+        });
         left -= quantity;
         if (!left) break;
       }
@@ -522,16 +679,26 @@ async function allocate(tx: Tx, actor: Actor, saleId: string) {
     throw new BusinessError("Sale is too large; split into separate bills");
   await tx.sale.update({
     where: { id: saleId },
-    data: { cost, status: "PAID", paidAt: new Date() },
+    data: {
+      cost,
+      status: "PAID",
+      paidAt: options.paidAt ?? new Date(),
+      allocationVerified: true,
+      soldByName:
+        options.soldByName ??
+        (await tx.user.findUnique({ where: { id: actor.id } }))?.name ??
+        actor.id,
+    },
   });
-  await event(
-    tx,
-    actor,
-    "SALE_PAID",
-    saleId,
-    { number: sale.number, total: sale.total },
-    sale.shopId,
-  );
+  if (!options.correction)
+    await event(
+      tx,
+      actor,
+      "SALE_PAID",
+      saleId,
+      { number: sale.number, total: sale.total },
+      sale.shopId,
+    );
 }
 export async function createSale(actor: Actor, input: unknown) {
   const data = v.saleInput.parse(input);
@@ -589,17 +756,34 @@ export async function createSale(actor: Actor, input: unknown) {
       const unitPrice = l.unitPrice ?? catalogPrice;
       lines.push({
         productId: p.id,
-        name: p.groupName
-          ? [p.groupName, p.color, p.storage, p.condition]
-              .filter(Boolean)
-              .join(" · ")
-          : p.name,
+        name: [
+          p.groupName || p.name,
+          ...(unit ? [unit.color, unit.storage] : [p.color, p.storage]),
+          p.condition,
+        ]
+          .filter(Boolean)
+          .join(" · "),
         barcode: l.barcode,
         quantity: l.quantity,
         unitPrice,
         catalogPrice,
         warranty: l.warranty,
         condition: p.condition,
+        identifiers: unit
+          ? [
+              {
+                serial: unit.serial,
+                imei: unit.imei,
+                imei2: unit.imei2,
+                batteryHealth: unit.batteryHealth,
+                grade: unit.grade,
+                color: unit.color,
+                storage: unit.storage,
+                importCountry: unit.importCountry,
+                receivedAt: unit.receivedAt.toISOString(),
+              },
+            ]
+          : [],
         unitIds: unit ? [unit.id] : [],
       });
     }
@@ -615,6 +799,10 @@ export async function createSale(actor: Actor, input: unknown) {
         operationId: data.operationId,
         requestHash,
         actorId: actor.id,
+        customerAddress: data.customerAddress,
+        workerName:
+          (await tx.user.findUnique({ where: { id: actor.id } }))?.name ??
+          actor.id,
         customer: data.customer,
         phone: data.phone,
         total,
@@ -623,7 +811,7 @@ export async function createSale(actor: Actor, input: unknown) {
           data.paid && data.method === "TRANSFER" ? data.reference : "",
         termsSnapshot: shop.billTerms || DEFAULT_MOBILE_TERMS,
         shopSnapshot: json({
-          name: shop.name,
+          name: "Dences Computers & Mobile",
           address: shop.address,
           phone: shop.phone,
         }),
@@ -679,8 +867,33 @@ export async function getSale(actor: Actor, saleId: string) {
   });
   shopAccess(actor, sale.shopId);
   const { cost, requestHash: _hash, ...safe } = sale;
+  const canEdit = ["owner", "admin"].includes(actor.role);
+  const revisions = canEdit
+    ? await database().saleRevision.findMany({
+        where: { saleId },
+        select: {
+          version: true,
+          actorName: true,
+          reason: true,
+          createdAt: true,
+        },
+        orderBy: { version: "desc" },
+      })
+    : undefined;
+  const snapshotPhone = (sale.shopSnapshot as { phone?: string }).phone;
+  const billPhone =
+    snapshotPhone ||
+    (
+      await database().shop.findUniqueOrThrow({
+        where: { id: sale.shopId },
+        select: { phone: true },
+      })
+    ).phone;
   return {
     ...safe,
+    billPhone,
+    canEdit,
+    ...(canEdit ? { revisions } : {}),
     ...(["owner", "admin"].includes(actor.role)
       ? { cost, profit: sale.total - cost }
       : {}),
@@ -703,6 +916,56 @@ export async function sales(actor: Actor, shopId: string) {
     },
   });
   return rows;
+}
+export async function soldItems(
+  actor: Actor,
+  shopId: string,
+  offset = 0,
+  query = "",
+) {
+  shopAccess(actor, shopId);
+  if (!Number.isSafeInteger(offset) || offset < 0)
+    throw new BusinessError("Invalid sold-items page");
+  const search = query.trim();
+  if (search.length > 200)
+    throw new BusinessError("Search must be 200 characters or fewer");
+  const db = database();
+  const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+  const matches = search
+    ? await db.$queryRaw<{ id: string }[]>`
+    SELECT l.id FROM "SaleLine" l JOIN "Sale" s ON s.id = l."saleId"
+    WHERE s."shopId" = ${shopId} AND s.status = 'PAID'
+      AND concat_ws(' ', l.name, l.barcode, s.number, s.customer, s.phone, s."soldByName", l.identifiers::text) ILIKE ${pattern}
+    ORDER BY s."paidAt" DESC, l.id DESC LIMIT 101 OFFSET ${offset}
+  `
+    : null;
+  const rows = await db.saleLine.findMany({
+    where: {
+      sale: { shopId, status: "PAID" },
+      ...(matches ? { id: { in: matches.map((row) => row.id) } } : {}),
+    },
+    orderBy: [{ sale: { paidAt: "desc" } }, { id: "desc" }],
+    skip: matches ? 0 : offset,
+    take: 101,
+    select: {
+      id: true,
+      name: true,
+      barcode: true,
+      quantity: true,
+      unitPrice: true,
+      identifiers: true,
+      sale: {
+        select: {
+          id: true,
+          number: true,
+          customer: true,
+          paidAt: true,
+          soldByName: true,
+        },
+      },
+    },
+  });
+  return { items: rows.slice(0, 100), hasMore: rows.length > 100 };
 }
 export function reportStart(period: string, now = new Date()) {
   if (!["all", "day", "week", "month", "year"].includes(period))
@@ -855,6 +1118,7 @@ export async function addExpense(actor: Actor, input: unknown) {
     if (prior) {
       if (
         prior.title !== data.title ||
+        prior.description !== data.description ||
         prior.amount !== data.amount ||
         prior.shopId !== data.shopId ||
         prior.method !== data.method ||

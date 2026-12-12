@@ -24,3 +24,11 @@ export { billPdf } from "../../../backend/src/modules/bill-pdf";
 export { clearBusinessData } from "../../../backend/src/modules/maintenance";
 
 export { labelsDocx } from "../../../backend/src/modules/label-docx";
+
+export { statistics } from "../../../backend/src/modules/statistics";
+
+export {
+  correctBill,
+  correctExpense,
+  correctSalary,
+} from "../../../backend/src/modules/corrections";

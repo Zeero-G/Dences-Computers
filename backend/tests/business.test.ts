@@ -5,6 +5,7 @@ import { database } from "../src/lib/db.ts";
 import {
   reportStart,
   createSale,
+  soldItems,
   atomic,
   saveProduct,
   setProductDeleted,
@@ -76,6 +77,9 @@ const saleData = (barcode: string, quantity = 1, paid = true) => ({
   shopId,
   operationId: randomUUID(),
   paid,
+  customer: "Test customer",
+  customerAddress: "Test customer address",
+  phone: "0771234567",
   method: "CASH",
   lines: [{ barcode, quantity, warranty: "3 months" }],
 });
@@ -189,13 +193,16 @@ test("paid bill allocates FIFO costs once, snapshots details and rejects mismatc
     id: shopId,
     name: "Renamed",
     address: "Changed address",
-    phone: "",
+    phone: "070 700 3300",
   });
   assert.equal(
     ((await getSale(worker, first.id)).shopSnapshot as { address: string })
       .address,
     "Test address",
   );
+  const legacyBill = await getSale(worker, first.id);
+  assert.equal(legacyBill.billPhone, "070 700 3300");
+  assert.equal((legacyBill.shopSnapshot as { phone: string }).phone, "");
 });
 test("unpaid bill does not deduct stock, then payment deducts once and remains scoped", async () => {
   await setup;
@@ -248,7 +255,17 @@ test("serialized labels identify exact unit and duplicate identifiers are reject
   assert.match(barcodeSvg(unit.barcode), /<svg/);
   const sale = await createSale(worker, saleData(unit.barcode));
   assert.deepEqual(sale.lines[0].identifiers, [
-    { serial, imei: imei1, imei2: imei2 },
+    {
+      serial,
+      imei: imei1,
+      imei2: imei2,
+      color: "Black",
+      grade: "",
+      batteryHealth: null,
+      receivedAt: unit.receivedAt.toISOString(),
+      importCountry: "",
+      storage: "",
+    },
   ]);
   await assert.rejects(createSale(worker, saleData(unit.barcode)), /sold/);
   await assert.rejects(
@@ -710,18 +727,29 @@ test("employee accounts own payroll, IMEI-only phones and sale-selected warranti
     legacy.id,
   );
   const p = await saveProduct(owner, {
-    ...productData(`IMEI-only-${suffix}`, true),
+    ...productData(`iPhone 15-${suffix}`, true),
+    brand: "Apple",
     category: "Phones",
     warranty: "Old inventory terms",
   });
   const received = await receive(p.id, 1, 100, [
     {
       imei: String(BigInt(imei2) + 100n),
-      osVersion: "iOS 27",
+      osVersion: "27",
       batteryHealth: 90,
     },
   ]);
   assert.equal(received.units[0].serial, received.units[0].imei);
+  assert.equal(received.units[0].osVersion, "iOS 27");
+  const versionUpdate = await updateDevice(owner, received.units[0].id, {
+    osVersion: "iOS 27.1",
+    batteryHealth: 90,
+  });
+  assert.equal(versionUpdate.osVersion, "iOS 27.1");
+  assert.equal(
+    (await label(owner, received.units[0].barcode)).osVersion,
+    "iOS 27.1",
+  );
   await assert.rejects(
     receive(p.id, 1, 100, [{ serial: `NO-IMEI-${suffix}` }]),
     /IMEI/,
@@ -946,4 +974,165 @@ test("quantity products get their selling price when stock is received", async (
     (await createSale(worker, saleData(p.barcode))).lines[0].unitPrice,
     20000,
   );
+});
+
+test("device costs, grades and dates survive sale with customer and staff snapshots", async () => {
+  await setup;
+  const person = await db.user.create({
+    data: {
+      id: `billing-${suffix}`,
+      name: "Billing worker",
+      email: `billing-${suffix}@example.test`,
+      role: "worker",
+      shopId,
+    },
+  });
+  const actor = { id: person.id, role: "worker", shopId };
+  const p = await saveProduct(admin, {
+    ...productData("Costed devices", true),
+  });
+  const lot = await receiveStock(admin, {
+    productId: p.id,
+    quantity: 2,
+    unitCost: 0,
+    operationId: randomUUID(),
+    units: [
+      {
+        serial: `cost-a-${suffix}`,
+        color: "Red",
+        storage: "128 GB",
+        unitCost: 10000,
+        sellingPrice: 30000,
+        grade: "A",
+        batteryHealth: 90,
+      },
+      {
+        serial: `cost-b-${suffix}`,
+        imei: String(
+          (BigInt("0x" + randomBytes(8).toString("hex")) % 900000000000000n) +
+            100000000000000n,
+        ),
+        color: "Blue",
+        storage: "256 GB",
+        unitCost: 17000,
+        importCountry: "Japan",
+        sellingPrice: 40000,
+        grade: "AB",
+        batteryHealth: 85,
+      },
+    ],
+  });
+  assert.equal(
+    (await inventory(admin, shopId)).find((x) => x.id === p.id)?.stockValue,
+    27000,
+  );
+  assert.equal((await label(admin, lot.units[1].barcode)).condition, "AB");
+  const sticker = await label(admin, lot.units[1].barcode);
+  assert.equal(sticker.color, "Blue");
+  assert.equal(sticker.storage, "256 GB");
+  assert.equal(lot.units[0].color, "Red");
+  assert.equal(lot.units[0].storage, "128 GB");
+  await updateDevice(admin, lot.units[0].id, {
+    color: "Green",
+    storage: "512 GB",
+  });
+  assert.equal((await label(admin, lot.units[0].barcode)).storage, "512 GB");
+  const publicDeviceOptions = (await catalogue()).find(
+    (item) => item.id === p.id,
+  )!;
+  assert.match(publicDeviceOptions.color, /Green/);
+  assert.match(publicDeviceOptions.color, /Blue/);
+  assert.equal("units" in publicDeviceOptions, false);
+
+  const unpaid = await createSale(actor, {
+    ...saleData(lot.units[1].barcode, 1, false),
+    customerAddress: "Customer supplied address",
+  });
+  assert.equal(unpaid.workerName, "Billing worker");
+  assert.equal(unpaid.customerAddress, "Customer supplied address");
+  const sale = await paySale(actor, unpaid.id, { method: "CASH" });
+  assert.equal(sale.soldByName, "Billing worker");
+  assert.equal((await getSale(admin, sale.id)).cost, 17000);
+  const rows = await inventory(actor, shopId);
+  const device = rows
+    .find((x) => x.id === p.id)!
+    .units.find((x) => x.id === lot.units[1].id)!;
+  assert.ok(device.soldAt);
+  assert.equal(device.importCountry, "Japan");
+  assert.equal(device.color, "Blue");
+  assert.equal(device.storage, "256 GB");
+  assert.match(sale.lines[0].name, /Blue.*256 GB/);
+  const snapshot = (
+    sale.lines[0].identifiers as { color: string; storage: string }[]
+  )[0];
+  assert.equal(snapshot.color, "Blue");
+  assert.equal(snapshot.storage, "256 GB");
+  await assert.rejects(
+    updateDevice(admin, device.id, { color: "Other" }),
+    /Sold device/,
+  );
+  const sold = await soldItems(actor, shopId);
+  assert.ok(sold.items.some((line) => line.sale.id === sale.id));
+  await assert.rejects(soldItems(actor, other), /outside/);
+  for (const query of [
+    lot.units[1].imei!.slice(-8),
+    lot.units[1].serial.slice(-12),
+    "blue",
+    "256 GB",
+    sale.number,
+    "Test customer",
+    lot.units[1].barcode,
+  ]) {
+    assert.ok(
+      (await soldItems(actor, shopId, 0, query)).items.some(
+        (line) => line.sale.id === sale.id,
+      ),
+      query,
+    );
+  }
+  assert.equal(
+    (await soldItems(actor, shopId, 0, "never-a-match-%_")).items.length,
+    0,
+  );
+  assert.equal(
+    (await soldItems(actor, shopId, 100, lot.units[1].barcode)).items.length,
+    0,
+  );
+  await assert.rejects(
+    soldItems(actor, other, 0, lot.units[1].serial),
+    /outside/,
+  );
+
+  assert.equal(
+    device.receivedAt.toISOString(),
+    lot.units[1].receivedAt.toISOString(),
+  );
+  assert.equal("unitCost" in device, false);
+  assert.equal(
+    (sale.lines[0].identifiers as { batteryHealth: number }[])[0].batteryHealth,
+    85,
+  );
+  const expense = await addExpense(admin, {
+    shopId,
+    title: "Repair",
+    description: "Replaced shop light",
+    amount: 100,
+    method: "CASH",
+    operationId: randomUUID(),
+  });
+  assert.equal(expense.description, "Replaced shop light");
+});
+
+test("billing requires customer name, address, phone and an explicit payment method", async () => {
+  await setup;
+  const data = saleData("REQUIRED-FIELDS");
+  for (const field of [
+    "customer",
+    "customerAddress",
+    "phone",
+    "method",
+  ] as const) {
+    await assert.rejects(createSale(worker, { ...data, [field]: "" }));
+    await assert.rejects(createSale(worker, { ...data, [field]: undefined }));
+  }
 });

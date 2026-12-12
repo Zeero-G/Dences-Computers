@@ -1,16 +1,31 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { BillEditor } from "./bill-editor";
 import { Printer, ArrowLeft } from "lucide-react";
 import { DEFAULT_MOBILE_TERMS } from "../../../backend/src/lib/billing-copy";
 import { staffApi, cash } from "@/lib/staff-api";
-type Bill = {
+export type Bill = {
+  shopId: string;
+  version: number;
+  allocationVerified?: boolean;
+  canEdit?: boolean;
+  revisions?: {
+    version: number;
+    actorName: string;
+    reason: string;
+    createdAt: string;
+  }[];
   id: string;
   number: string;
   status: string;
   total: number;
+  customerAddress: string;
+  workerName: string;
+  soldByName: string;
   customer: string;
   phone: string;
+  billPhone?: string;
   createdAt: string;
   termsSnapshot?: string;
   paidAt: string | null;
@@ -26,7 +41,13 @@ type Bill = {
     catalogPrice: number;
     condition: string;
     warranty: string;
+    unitIds?: string[];
     identifiers: {
+      batteryHealth?: number | null;
+      grade?: string;
+      color?: string;
+      storage?: string;
+      receivedAt?: string;
       serial: string;
       imei: string | null;
       imei2: string | null;
@@ -38,6 +59,7 @@ export function BillDocument({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [method, setMethod] = useState("CASH");
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   useEffect(() => {
     staffApi(`sales/${id}`)
       .then(setBill)
@@ -46,7 +68,7 @@ export function BillDocument({ id }: { id: string }) {
   useEffect(() => {
     if (!bill) return;
     const previousTitle = document.title;
-    document.title = `Invoice ${bill.number} | Dences`;
+    document.title = `Invoice ${bill.number}`;
     return () => {
       document.title = previousTitle;
     };
@@ -74,20 +96,50 @@ export function BillDocument({ id }: { id: string }) {
   return (
     <div className="bill-page">
       <div className="bill-controls">
-        <Link className="text-link" href="/staff">
+        <Link
+          className="text-link"
+          href={
+            bill
+              ? `/staff?tab=Billing&shop=${encodeURIComponent(bill.shopId)}`
+              : "/staff"
+          }
+        >
           <ArrowLeft size={17} />
           Back to workspace
         </Link>
         <button
           className="button primary"
           onClick={() => window.print()}
-          disabled={!bill}
+          disabled={!bill || editing}
         >
           <Printer size={17} />
           Print / save PDF
         </button>
-        <p>Print or save this bill using the layout shown below.</p>
+        {bill?.canEdit && (
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setEditing((value) => !value)}
+          >
+            {editing ? "Cancel editing" : "Edit bill"}
+          </button>
+        )}
+        <p>
+          Print on both sides, flip on the long edge. Terms and signatures are
+          on the reverse.
+        </p>
       </div>
+      {bill && editing && (
+        <BillEditor
+          key={`${bill.id}-${bill.version}`}
+          bill={bill}
+          onCancel={() => setEditing(false)}
+          onSaved={(updated) => {
+            setBill(updated);
+            setEditing(false);
+          }}
+        />
+      )}
       {error && (
         <p className="staff-error" role="alert">
           {error}
@@ -105,22 +157,27 @@ export function BillDocument({ id }: { id: string }) {
                 alt="Dences logo"
               />
               <div>
-                <h1>{bill.shopSnapshot.name}</h1>
+                <h1>Dences Computers &amp; Mobile</h1>
                 <p>{bill.shopSnapshot.address}</p>
-                {bill.shopSnapshot.phone && (
-                  <p>Tel: {bill.shopSnapshot.phone}</p>
+                {(bill.billPhone || bill.shopSnapshot.phone) && (
+                  <p>Tel: {bill.billPhone || bill.shopSnapshot.phone}</p>
                 )}
               </div>
             </header>
             <div className="bill-heading">
               <div>
                 <h2>Invoice</h2>
-                <strong>Invoice No. {bill.number}</strong>
+                <strong>Invoice {bill.number}</strong>
               </div>
               <strong className="bill-paid">
                 {bill.status === "PAID" ? "PAID" : "NOT PAID"}
               </strong>
             </div>
+            {bill.version > 0 && (
+              <p className="bill-revision-label">
+                Corrected bill · Revision {bill.version}
+              </p>
+            )}
             <dl className="bill-meta">
               <div>
                 <dt>Issued</dt>
@@ -137,6 +194,23 @@ export function BillDocument({ id }: { id: string }) {
                   {bill.phone ? ` · ${bill.phone}` : ""}
                 </dd>
               </div>
+              <div>
+                <dt>Customer address</dt>
+                <dd>{bill.customerAddress || "Not recorded"}</dd>
+              </div>
+              <div>
+                <dt>Billed by</dt>
+                <dd>{bill.workerName || "Not recorded"}</dd>
+              </div>
+              <div>
+                <dt>Sold by</dt>
+                <dd>
+                  {bill.soldByName ||
+                    (bill.status === "PAID"
+                      ? "Not recorded"
+                      : "Awaiting payment")}
+                </dd>
+              </div>
             </dl>
             <table>
               <thead>
@@ -144,6 +218,7 @@ export function BillDocument({ id }: { id: string }) {
                   <th>Item</th>
                   <th>Qty</th>
                   <th>Unit price</th>
+                  <th>Discount</th>
                   <th>Amount</th>
                 </tr>
               </thead>
@@ -157,17 +232,49 @@ export function BillDocument({ id }: { id: string }) {
                         <small key={i}>
                           {u.imei ? `IMEI: ${u.imei}` : `Serial: ${u.serial}`}
                           {u.imei2 ? ` / ${u.imei2}` : ""}
+                          <span>
+                            {" "}
+                            ·{" "}
+                            {[
+                              u.color,
+                              u.storage,
+                              u.grade ? `Grade ${u.grade}` : "",
+                              u.batteryHealth != null
+                                ? `Battery ${u.batteryHealth}%`
+                                : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
                         </small>
                       ))}
                       <small>Warranty: {l.warranty}</small>
                     </td>
                     <td>{l.quantity}</td>
-                    <td>{cash(l.unitPrice)}</td>
+                    <td>{cash(Math.max(l.catalogPrice, l.unitPrice))}</td>
+                    <td>
+                      {l.unitPrice < l.catalogPrice
+                        ? cash(l.catalogPrice - l.unitPrice)
+                        : "–"}
+                    </td>
                     <td>{cash(l.unitPrice * l.quantity)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {bill.lines.some((l) => l.unitPrice < l.catalogPrice) && (
+              <p>
+                Total discount:{" "}
+                {cash(
+                  bill.lines.reduce(
+                    (sum, l) =>
+                      sum +
+                      Math.max(0, l.catalogPrice - l.unitPrice) * l.quantity,
+                    0,
+                  ),
+                )}
+              </p>
+            )}
             <div className="bill-total">
               <span>Total (LKR)</span>
               <strong>{cash(bill.total)}</strong>
@@ -178,6 +285,10 @@ export function BillDocument({ id }: { id: string }) {
                 ? `${bill.paymentMethod}${bill.paymentMethod === "TRANSFER" && bill.paymentReference ? ` · Reference ${bill.paymentReference}` : ""}`
                 : "Not received. Goods must not be released."}
             </p>
+          </article>
+          <article className="bill-paper bill-reverse">
+            <h2>Dences Computers &amp; Mobile</h2>
+            <p>Invoice {bill.number}</p>
             <section className="bill-terms">
               <h3>Terms and conditions</h3>
               <ul>
@@ -195,7 +306,23 @@ export function BillDocument({ id }: { id: string }) {
             </div>
             <footer>Thank you for choosing Dences Computers & Mobile.</footer>
           </article>
-          {bill.status === "UNPAID" && (
+          {!!bill.revisions?.length && (
+            <details className="bill-edit-panel bill-revision-history">
+              <summary>Correction history ({bill.revisions.length})</summary>
+              {bill.revisions.map((revision) => (
+                <p key={revision.version}>
+                  <strong>Revision {revision.version + 1}</strong> ·{" "}
+                  {revision.actorName} ·{" "}
+                  {new Date(revision.createdAt).toLocaleString("en-LK", {
+                    timeZone: "Asia/Colombo",
+                  })}
+                  <br />
+                  {revision.reason}
+                </p>
+              ))}
+            </details>
+          )}
+          {bill.status === "UNPAID" && !editing && (
             <form className="staff-editor bill-controls payment" onSubmit={pay}>
               <h2>Record full payment</h2>
               <p>

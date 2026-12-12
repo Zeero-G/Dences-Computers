@@ -136,6 +136,36 @@ test("real HTTP auth, authorization, catalogue, images, billing and receipt boun
   };
   const adminCookie = await signIn(admin.email),
     workerCookie = await signIn(worker.email);
+  assert.equal((await call(`statistics?shop=${shopId}`)).status, 401);
+  assert.equal(
+    (await call(`statistics?shop=${shopId}`, "GET", undefined, workerCookie))
+      .status,
+    403,
+  );
+  const emptyStatistics = await call(
+    `statistics?shop=${shopId}&period=day`,
+    "GET",
+    undefined,
+    adminCookie,
+  );
+  assert.equal(
+    emptyStatistics.status,
+    200,
+    await emptyStatistics.clone().text(),
+  );
+  assert.equal((await emptyStatistics.json()).totals.income, 0);
+  assert.equal(
+    (
+      await call(
+        `statistics?shop=${shopId}&period=invalid`,
+        "GET",
+        undefined,
+        adminCookie,
+      )
+    ).status,
+    400,
+  );
+
   assert.equal((await call("products", "POST", {}, workerCookie)).status, 403);
   const reset = {
     confirmation: "CLEAR BUSINESS DATA",
@@ -506,16 +536,222 @@ test("real HTTP auth, authorization, catalogue, images, billing and receipt boun
       shopId,
       operationId: randomUUID(),
       paid: true,
+      customer: "HTTP customer",
+      customerAddress: "HTTP test address",
+      phone: "0771234567",
       method: "CASH",
       lines: [{ barcode: p.barcode, quantity: 1, warranty: "6 months" }],
     },
     workerCookie,
   );
-  assert.equal(sale.status, 201, await sale.clone().text());
+  assert.equal(
+    sale.status,
+    201,
+    `${await sale.clone().text()} ${logs.slice(-2000)}`,
+  );
   const bill = await sale.json();
   assert.equal("cost" in bill, false);
   assert.equal(bill.status, "PAID");
   assert.equal(bill.lines[0].warranty, "6 months");
+  const soldResponse = await call(
+    `sold-items?shop=${shopId}`,
+    "GET",
+    undefined,
+    workerCookie,
+  );
+  assert.equal(soldResponse.status, 200);
+  const soldPage = await soldResponse.json();
+  assert.ok(
+    soldPage.items.some(
+      (line: { sale: { id: string } }) => line.sale.id === bill.id,
+    ),
+  );
+  assert.equal("cost" in soldPage.items[0], false);
+  const filteredSold = await call(
+    `sold-items?shop=${shopId}&q=${encodeURIComponent(bill.number)}`,
+    "GET",
+    undefined,
+    workerCookie,
+  );
+  assert.equal(filteredSold.status, 200);
+  assert.ok(
+    (await filteredSold.json()).items.some(
+      (line: { sale: { id: string } }) => line.sale.id === bill.id,
+    ),
+  );
+
+  assert.equal(
+    (
+      await call(
+        `sold-items?shop=outside-${suffix}`,
+        "GET",
+        undefined,
+        workerCookie,
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(
+        `sold-items?shop=${shopId}&offset=-1`,
+        "GET",
+        undefined,
+        workerCookie,
+      )
+    ).status,
+    400,
+  );
+
+  const billCorrection = {
+    version: bill.version,
+    operationId: randomUUID(),
+    reason: "Correct customer address",
+    customer: bill.customer,
+    customerAddress: "Corrected HTTP address",
+    phone: bill.phone,
+    method: "CASH",
+    reference: "",
+    lines: bill.lines.map(
+      (line: {
+        id: string;
+        barcode: string;
+        quantity: number;
+        unitPrice: number;
+        warranty: string;
+      }) => ({
+        originalId: line.id,
+        barcode: line.barcode,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        warranty: line.warranty,
+      }),
+    ),
+  };
+  assert.equal(
+    (await call(`sales/${bill.id}`, "PATCH", billCorrection, workerCookie))
+      .status,
+    403,
+  );
+  const corrected = await call(
+    `sales/${bill.id}`,
+    "PATCH",
+    billCorrection,
+    adminCookie,
+  );
+  assert.equal(corrected.status, 200, await corrected.clone().text());
+  assert.equal((await corrected.json()).version, 1);
+  const activity = await (
+    await call("audit", "GET", undefined, adminCookie)
+  ).json();
+  assert.ok(
+    activity.some(
+      (event: { action: string; entityId: string }) =>
+        event.action === "BILL_CORRECTED" && event.entityId === bill.id,
+    ),
+  );
+  const publicBill = await (
+    await call(`sales/${bill.id}`, "GET", undefined, workerCookie)
+  ).json();
+  assert.equal("cost" in publicBill, false);
+  assert.equal("revisions" in publicBill, false);
+  assert.equal(publicBill.canEdit, false);
+  const expenseResponse = await call(
+    "expenses",
+    "POST",
+    {
+      shopId,
+      title: "HTTP expense",
+      description: "Test",
+      amount: 100,
+      method: "CASH",
+      operationId: randomUUID(),
+    },
+    adminCookie,
+  );
+  assert.equal(expenseResponse.status, 201);
+  const expenseRecord = await expenseResponse.json();
+  const expenseCorrection = {
+    version: expenseRecord.version,
+    operationId: randomUUID(),
+    reason: "Correct amount",
+    title: "HTTP expense",
+    description: "Updated",
+    amount: 200,
+    method: "CASH",
+    reference: "",
+  };
+  assert.equal(
+    (
+      await call(
+        `expenses/${expenseRecord.id}`,
+        "PATCH",
+        expenseCorrection,
+        workerCookie,
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(
+        `expenses/${expenseRecord.id}`,
+        "PATCH",
+        expenseCorrection,
+        adminCookie,
+      )
+    ).status,
+    200,
+  );
+  const profile = await db.employee.findUniqueOrThrow({
+    where: { userId: worker.id },
+  });
+  const salaryResponse = await call(
+    "salaries",
+    "POST",
+    {
+      employeeId: profile.id,
+      period: "2026-12",
+      amount: 1000,
+      method: "CASH",
+      operationId: randomUUID(),
+    },
+    adminCookie,
+  );
+  assert.equal(salaryResponse.status, 201);
+  const salaryRecord = await salaryResponse.json();
+  const salaryCorrection = {
+    version: salaryRecord.version,
+    operationId: randomUUID(),
+    reason: "Correct salary amount",
+    employeeId: profile.id,
+    period: "2026-12",
+    amount: 1200,
+    method: "CASH",
+    reference: "",
+  };
+  assert.equal(
+    (
+      await call(
+        `salaries/${salaryRecord.id}`,
+        "PATCH",
+        salaryCorrection,
+        adminCookie,
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await call(
+        `salaries/${salaryRecord.id}`,
+        "PATCH",
+        { ...salaryCorrection, operationId: randomUUID() },
+        adminCookie,
+      )
+    ).status,
+    409,
+  );
   const billPdf = await call(
     `bill-pdf/${bill.id}`,
     "GET",

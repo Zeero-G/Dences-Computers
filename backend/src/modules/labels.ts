@@ -1,3 +1,4 @@
+import { normalizeDeviceOs } from "../lib/device-os.ts";
 import { z } from "zod";
 import { atomic } from "./business.ts";
 import bwipjs from "bwip-js/node";
@@ -29,10 +30,10 @@ function describe(product: Product, unit?: StockUnit) {
     serial: unit?.serial ?? "",
     imei: unit?.imei ?? "",
     imei2: unit?.imei2 ?? "",
-    condition: product.condition,
-    storage: product.storage,
-    color: product.color,
-    osVersion: unit?.osVersion ?? "",
+    condition: unit?.grade || product.condition,
+    storage: unit?.storage ?? product.storage,
+    color: unit?.color ?? product.color,
+    osVersion: normalizeDeviceOs(product, unit?.osVersion ?? ""),
     batteryHealth: unit?.batteryHealth ?? null,
     warranty: unit?.warranty ?? product.warranty,
     device: !!unit,

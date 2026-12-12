@@ -142,17 +142,20 @@ async function handle(
     }
     const user = await actor(request);
     if (method === "GET") {
-      if (path[0] === "bill-pdf" && path[1])
+      if (path[0] === "bill-pdf" && path[1]) {
+        const bill = await business.getSale(user, path[1]);
+        const filename = `Invoice ${bill.number.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
         return new Response(
           Buffer.from(await business.billPdf(user, path[1])),
           {
             headers: {
               ...headers,
               "Content-Type": "application/pdf",
-              "Content-Disposition": 'attachment; filename="dences-bill.pdf"',
+              "Content-Disposition": `attachment; filename="${filename}.pdf"`,
             },
           },
         );
+      }
       if (
         route === "label-batch" ||
         route === "label-pdf" ||
@@ -219,9 +222,26 @@ async function handle(
             url.searchParams.get("deleted") === "true",
           ),
         );
+      if (route === "sold-items")
+        return reply(
+          await business.soldItems(
+            user,
+            shop,
+            Number(url.searchParams.get("offset") ?? 0),
+            url.searchParams.get("q") ?? "",
+          ),
+        );
       if (route === "sales") return reply(await business.sales(user, shop));
       if (path[0] === "sales" && path[1])
         return reply(await business.getSale(user, path[1]));
+      if (route === "statistics")
+        return reply(
+          await business.statistics(
+            user,
+            shop,
+            url.searchParams.get("period") ?? "month",
+          ),
+        );
       if (route === "finances")
         return reply(
           await business.finances(
@@ -317,6 +337,12 @@ async function handle(
         return reply(await business.createStaff(user, input), 201);
     }
     if (method === "PATCH") {
+      if (path[0] === "sales" && path[1])
+        return reply(await business.correctBill(user, path[1], input));
+      if (path[0] === "expenses" && path[1])
+        return reply(await business.correctExpense(user, path[1], input));
+      if (path[0] === "salaries" && path[1])
+        return reply(await business.correctSalary(user, path[1], input));
       if (path[0] === "devices" && path[1])
         return reply(await business.updateDevice(user, path[1], input));
       if (path[0] === "products" && path[1])

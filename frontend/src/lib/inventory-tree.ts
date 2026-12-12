@@ -44,6 +44,8 @@ export function matchesInventoryItem(item: Item, query = "") {
       u.imei,
       u.imei2,
       u.osVersion,
+      u.color,
+      u.storage,
     ]),
   ]
     .join(" ")

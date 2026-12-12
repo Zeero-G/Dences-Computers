@@ -15,8 +15,8 @@ try {
         "An admin already exists. Use the signed-in Team screen; bootstrap will not overwrite accounts.",
       );
     for (const [id, name] of [
-      ["computer", "Dences Computers"],
-      ["mobile", "Dences Mobile"],
+      ["computer", "Dences Computers & Mobile"],
+      ["mobile", "Dences Computers & Mobile"],
     ])
       await tx.shop.upsert({
         where: { id },

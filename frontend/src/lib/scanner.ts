@@ -7,7 +7,10 @@ export function scannedItem(items: Item[], input: string) {
   for (const product of items) {
     if (product.barcode === code) matches.push({ product });
     for (const unit of product.units)
-      if ([unit.barcode, unit.serial, unit.imei, unit.imei2].includes(code))
+      if (
+        !unit.sold &&
+        [unit.barcode, unit.serial, unit.imei, unit.imei2].includes(code)
+      )
         matches.push({ product, unit });
   }
   if (matches.length > 1)

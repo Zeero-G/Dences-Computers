@@ -11,7 +11,7 @@ export async function billPdf(actor: Actor, id: string) {
     phone: string;
   };
   const pdf = await PDFDocument.create();
-  pdf.setTitle(bill.number);
+  pdf.setTitle(`Invoice ${bill.number}`);
   const regular = await pdf.embedFont(StandardFonts.Helvetica),
     bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const logo = await pdf.embedJpg(
@@ -75,7 +75,7 @@ export async function billPdf(actor: Actor, id: string) {
   function newPage() {
     page = pdf.addPage([595.276, 841.89]);
     y = 796;
-    text(shop.name, 42, y, 14, true);
+    text("Dences Computers & Mobile", 42, y, 14, true);
     text(bill.number, 400, y, 9);
     y -= 28;
   }
@@ -92,7 +92,7 @@ export async function billPdf(actor: Actor, id: string) {
   page = pdf.addPage([595.276, 841.89]);
   y = 798;
   page.drawImage(logo, { x: 42, y: 738, width: 64, height: 64 });
-  for (const line of lines(shop.name, 420, 19)) {
+  for (const line of lines("Dences Computers & Mobile", 420, 19)) {
     text(line, 124, y, 19, true);
     y -= 24;
   }
@@ -100,8 +100,9 @@ export async function billPdf(actor: Actor, id: string) {
     text(line, 124, y, 9);
     y -= 13;
   }
-  if (shop.phone) {
-    text(`Tel: ${shop.phone}`, 124, y, 10);
+  const phone = bill.billPhone || shop.phone;
+  if (phone) {
+    text(`Tel: ${phone}`, 124, y, 10);
     y -= 14;
   }
   y = Math.min(y - 24, 705);
@@ -109,42 +110,75 @@ export async function billPdf(actor: Actor, id: string) {
   text(bill.status === "PAID" ? "PAID" : "NOT PAID", 464, y, 12, true);
   y -= 22;
   paragraph(
-    `Bill: ${bill.number}    Date: ${new Date(bill.createdAt).toLocaleDateString("en-GB", { timeZone: "Asia/Colombo" })}`,
+    `Invoice ${bill.number}    Date: ${new Date(bill.createdAt).toLocaleDateString("en-GB", { timeZone: "Asia/Colombo" })}`,
   );
+  if (bill.version > 0) paragraph(`Corrected bill / Revision ${bill.version}`);
   if (bill.customer || bill.phone)
     paragraph(
       `Customer: ${[bill.customer, bill.phone].filter(Boolean).join(" / ")}`,
     );
+  paragraph(`Address: ${bill.customerAddress || "Not recorded"}`);
+  paragraph(
+    `Billed by: ${bill.workerName || "Not recorded"} / Sold by: ${bill.soldByName || (bill.status === "PAID" ? "Not recorded" : "Awaiting payment")}`,
+  );
   y -= 12;
   text("Item", 42, y, 10, true);
-  text("Qty", 350, y, 10, true);
-  text("Unit (LKR)", 391, y, 10, true);
-  text("Amount (LKR)", 476, y, 10, true);
+  text("Qty", 290, y, 8, true);
+  text("Unit (LKR)", 333, y, 8, true);
+  text("Discount", 410, y, 8, true);
+  text("Amount (LKR)", 493, y, 8, true);
   y -= 19;
   const money = (value: number) => (value / 100).toFixed(2);
   for (const line of bill.lines) {
     const identifiers = line.identifiers as {
+      batteryHealth?: number | null;
+      grade?: string;
+      color?: string;
+      storage?: string;
+      receivedAt?: string;
       serial: string;
       imei: string | null;
       imei2: string | null;
     }[];
     const details = [
-      ...lines(line.name, 285, 10),
+      ...lines(line.name, 230, 10),
       ...identifiers.flatMap((u) =>
         lines(
           u.imei
             ? `IMEI: ${u.imei}${u.imei2 ? ` / ${u.imei2}` : ""}`
             : `Serial: ${u.serial}`,
-          285,
+          230,
           8,
         ),
       ),
-      ...lines(`Warranty: ${line.warranty}`, 285, 8),
+      ...identifiers.flatMap((u) =>
+        lines(
+          [
+            u.color,
+            u.storage,
+            u.grade ? `Grade ${u.grade}` : "",
+            u.batteryHealth != null ? `Battery ${u.batteryHealth}%` : "",
+          ]
+            .filter(Boolean)
+            .join(" / "),
+          230,
+          8,
+        ),
+      ),
+      ...lines(`Warranty: ${line.warranty}`, 230, 8),
     ];
     ensure(Math.min(details.length * 14 + 10, 650));
-    text(String(line.quantity), 355, y, 9);
-    text(money(line.unitPrice), 392, y, 9);
-    text(money(line.unitPrice * line.quantity), 482, y, 9);
+    text(String(line.quantity), 295, y, 8);
+    const number = (value: string, right: number) =>
+      text(value, right - regular.widthOfTextAtSize(value, 8), y, 8);
+    number(money(Math.max(line.catalogPrice, line.unitPrice)), 390);
+    number(
+      line.unitPrice < line.catalogPrice
+        ? money(line.catalogPrice - line.unitPrice)
+        : "-",
+      465,
+    );
+    number(money(line.unitPrice * line.quantity), 553);
     for (const [index, detail] of details.entries()) {
       ensure(14);
       text(detail, 42, y, index === 0 ? 10 : 8, index === 0);
@@ -159,6 +193,12 @@ export async function billPdf(actor: Actor, id: string) {
     });
     y -= 18;
   }
+  const discount = bill.lines.reduce(
+    (sum, line) =>
+      sum + Math.max(0, line.catalogPrice - line.unitPrice) * line.quantity,
+    0,
+  );
+  if (discount) paragraph(`Total discount: LKR ${money(discount)}`);
   ensure(65);
   text("TOTAL (LKR)", 345, y, 12, true);
   text(money(bill.total), 477, y, 12, true);
@@ -166,7 +206,8 @@ export async function billPdf(actor: Actor, id: string) {
   paragraph(
     `Payment: ${bill.status === "PAID" ? bill.paymentMethod || "Paid" : "Not received"}${bill.paymentMethod === "TRANSFER" && bill.paymentReference ? ` / ${bill.paymentReference}` : ""}`,
   );
-  y -= 16;
+  if (pdf.getPageCount() % 2 === 0) pdf.addPage([595.276, 841.89]);
+  newPage();
   ensure(50);
   text("Terms and conditions", 42, y, 11, true);
   y -= 18;

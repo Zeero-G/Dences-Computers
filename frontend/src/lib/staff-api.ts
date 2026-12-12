@@ -73,6 +73,14 @@ export type Item = {
     serial: string;
     imei: string | null;
     imei2: string | null;
+    unitCost?: number;
+    grade: string;
+    importCountry: string;
+    color: string;
+    storage: string;
+    sold: boolean;
+    receivedAt: string;
+    soldAt: string | null;
     osVersion: string;
     batteryHealth: number | null;
     sellingPrice: number | null;
