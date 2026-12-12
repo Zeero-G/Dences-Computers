@@ -360,6 +360,22 @@ test("real HTTP auth, authorization, catalogue, images, billing and receipt boun
   ).json();
   assert.equal(stickerBatch.labels[0].batteryHealth, 90);
   assert.equal(stickerBatch.labels[0].barcode, device.barcode);
+  const wordRoute = `label-docx?barcode=${device.barcode}`;
+  assert.equal(
+    (await call(wordRoute, "GET", undefined, workerCookie)).status,
+    403,
+  );
+  const wordLabels = await call(wordRoute, "GET", undefined, adminCookie);
+  assert.equal(wordLabels.status, 200, await wordLabels.clone().text());
+  assert.equal(
+    wordLabels.headers.get("content-type"),
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  );
+  assert.equal(
+    Buffer.from(await wordLabels.arrayBuffer()).readUInt32LE(0),
+    0x04034b50,
+  );
+
   const qr = await call(`qrs/${device.barcode}`, "GET", undefined, adminCookie);
   assert.equal(qr.status, 200);
   assert.match(await qr.text(), /<svg/);

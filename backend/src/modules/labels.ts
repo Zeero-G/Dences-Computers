@@ -180,75 +180,83 @@ function fit(
   y: number,
   width: number,
   size = 7,
+  centered = false,
 ) {
   let text = printable(value);
+  while (size > 4.8 && font.widthOfTextAtSize(text, size) > width)
+    size = Math.max(4.8, size - 0.1);
   while (text.length && font.widthOfTextAtSize(text, size) > width)
     text = text.slice(0, -1);
-  page.drawText(text, { x, y, font, size, color: rgb(0, 0, 0) });
+  page.drawText(text, {
+    x: centered ? x + (width - font.widthOfTextAtSize(text, size)) / 2 : x,
+    y,
+    font,
+    size,
+    color: rgb(0, 0, 0),
+  });
+}
+function drawVectorQr(
+  page: PDFPage,
+  value: string,
+  x: number,
+  y: number,
+  size: number,
+) {
+  checkId(value);
+  const symbol = bwipjs.raw("qrcode", value, "eclevel=M")[0];
+  if (!("pixs" in symbol)) throw new BusinessError("QR generation failed");
+  const quiet = 4;
+  const cell = size / (symbol.pixx + quiet * 2);
+  // PDF rectangles keep QR modules sharp without bitmap resampling.
+  for (let row = 0; row < symbol.pixy; row++) {
+    let col = 0;
+    while (col < symbol.pixx) {
+      if (!symbol.pixs[row * symbol.pixx + col]) {
+        col++;
+        continue;
+      }
+      const start = col;
+      while (col < symbol.pixx && symbol.pixs[row * symbol.pixx + col]) col++;
+      page.drawRectangle({
+        x: x + (start + quiet) * cell,
+        y: y + size - (row + quiet + 1) * cell,
+        width: (col - start) * cell,
+        height: cell,
+        color: rgb(0, 0, 0),
+      });
+    }
+  }
 }
 export async function labelsPdf(labels: DeviceLabel[]) {
   if (!labels.length || labels.length > 500)
     throw new BusinessError("Choose between 1 and 500 stickers per download");
   const pdf = await PDFDocument.create();
   pdf.setTitle("Dences device QR stickers");
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  let page: PDFPage;
-  let previousCompact: boolean | undefined;
-  let position = 0;
+  // Roll stock: every PDF page is one physical 40 × 46 mm sticker.
   for (const label of labels) {
-    const compact = !!label.compact;
-    const perPage = compact ? 40 : 15;
-    if (previousCompact !== compact || position % perPage === 0) {
-      page = pdf.addPage([mm(210), mm(297)]);
-      position = 0;
+    const page = pdf.addPage([mm(40), mm(46)]);
+    const x = mm(3),
+      width = mm(34);
+    fit(page, bold, "DENCES COMPUTERS & MOBILE", x, mm(41.8), width, 5.4);
+    const words = printable(label.name).split(/\s+/);
+    const nameLines: string[] = [];
+    let line = "";
+    for (const word of words) {
+      const next = line ? `${line} ${word}` : word;
+      if (bold.widthOfTextAtSize(next, 7.5) > width && line) {
+        nameLines.push(line);
+        line = word;
+      } else line = next;
     }
-    previousCompact = compact;
-    const columns = compact ? 4 : 3,
-      labelWidth = compact ? 45 : 62,
-      labelHeight = compact ? 24 : 42;
-    const col = position % columns,
-      row = Math.floor(position / columns);
-    position++;
-    const x = mm(10 + col * (labelWidth + 2)),
-      top = mm(287 - row * (compact ? 26 : 44)),
-      width = mm(labelWidth),
-      height = mm(labelHeight);
-    page!.drawRectangle({
-      x,
-      y: top - height,
-      width,
-      height,
-      borderColor: rgb(0.8, 0.8, 0.8),
-      borderWidth: 0.4,
-    });
-    fit(
-      page!,
-      bold,
-      "DENCES COMPUTERS & MOBILE",
-      x + mm(2),
-      top - mm(4),
-      width - mm(4),
-      compact ? 5.5 : 7,
-    );
-    fit(
-      page!,
-      bold,
-      label.name,
-      x + mm(2),
-      top - mm(8),
-      width - mm(4),
-      compact ? 7 : 8,
-    );
-    const png = await bwipjs.toBuffer(qrOptions(label.barcode));
-    const image = await pdf.embedPng(png);
-    if (compact) {
-      page!.drawImage(image, {
-        x: x + mm(15),
-        y: top - mm(23),
-        width: mm(14),
-        height: mm(14),
-      });
+    if (line) nameLines.push(line);
+    nameLines
+      .slice(0, 2)
+      .forEach((name, i) =>
+        fit(page, bold, name, x, mm(38.7 - i * 2.9), width, 7.5, true),
+      );
+    if (label.compact) {
+      drawVectorQr(page, label.barcode, mm(9), mm(7), mm(22));
       continue;
     }
     const rows = [
@@ -258,34 +266,13 @@ export async function labelsPdf(labels: DeviceLabel[]) {
       `Colour: ${label.color || "-"}`,
       `Battery: ${label.batteryHealth == null ? "Unknown" : label.batteryHealth + "%"}`,
     ];
-    rows.forEach((text, i) =>
-      fit(page!, font, text, x + mm(2), top - mm(13 + i * 3.6), mm(37), 6.5),
+    rows.forEach((value, i) =>
+      fit(page, bold, value, x, mm(31 - i * 3.2), mm(14), 5.5),
     );
-    page!.drawImage(image, {
-      x: x + mm(41),
-      y: top - mm(31),
-      width: mm(19),
-      height: mm(19),
-    });
-    fit(
-      page!,
-      font,
-      `IMEI: ${label.imei || "-"}`,
-      x + mm(2),
-      top - mm(35),
-      width - mm(4),
-      7,
-    );
+    drawVectorQr(page, label.barcode, mm(19), mm(14), mm(18));
+    fit(page, bold, `IMEI: ${label.imei || "-"}`, x, mm(10), width, 6.2);
     if (label.imei2)
-      fit(
-        page!,
-        font,
-        `IMEI 2: ${label.imei2}`,
-        x + mm(2),
-        top - mm(39),
-        width - mm(4),
-        6.5,
-      );
+      fit(page, bold, `IMEI 2: ${label.imei2}`, x, mm(6), width, 6.2);
   }
   return pdf.save();
 }

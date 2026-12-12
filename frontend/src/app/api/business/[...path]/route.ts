@@ -153,7 +153,11 @@ async function handle(
             },
           },
         );
-      if (route === "label-batch" || route === "label-pdf") {
+      if (
+        route === "label-batch" ||
+        route === "label-pdf" ||
+        route === "label-docx"
+      ) {
         const batch = await business.labelBatch(user, {
           shopId: shop,
           barcode: url.searchParams.get("barcode") ?? undefined,
@@ -162,13 +166,23 @@ async function handle(
           includePrinted: url.searchParams.get("reprint") === "true",
         });
         if (route === "label-batch") return reply(batch);
+        if (route === "label-docx")
+          return new Response(await business.labelsDocx(batch.labels), {
+            headers: {
+              ...headers,
+              "Content-Type":
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "Content-Disposition":
+                'attachment; filename="dences-40x46-roll-labels.docx"',
+            },
+          });
         const bytes = await business.labelsPdf(batch.labels);
         return new Response(Buffer.from(bytes), {
           headers: {
             ...headers,
             "Content-Type": "application/pdf",
             "Content-Disposition":
-              'attachment; filename="dences-qr-stickers-a4.pdf"',
+              'attachment; filename="dences-qr-stickers-40x46-roll.pdf"',
           },
         });
       }

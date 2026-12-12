@@ -213,6 +213,10 @@ export function StaffWorkspace() {
   >([]);
   const [billPaid, setBillPaid] = useState(true);
   const [scan, setScan] = useState("");
+  const [lastScan, setLastScan] = useState<{
+    code: string;
+    added: boolean;
+  } | null>(null);
   const scanInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (tab === "Billing" && user && shopId) scanInput.current?.focus();
@@ -224,6 +228,8 @@ export function StaffWorkspace() {
   const canManage = user?.role === "owner" || user?.role === "admin";
   useEffect(() => {
     setBasket([]);
+    setScan("");
+    setLastScan(null);
     setLastBill(null);
     setReceive(null);
     setProductOpen(false);
@@ -338,25 +344,25 @@ export function StaffWorkspace() {
           ? error.message
           : "Could not identify scanned item",
       );
-      return;
+      return false;
     }
     const p = match?.product;
     if (!p) {
       setError(
         "Barcode not found in this shop. Check the label or search by name.",
       );
-      return;
+      return false;
     }
     if (p.available < 1) {
       setError("This product is out of stock.");
-      return;
+      return false;
     }
     const device = match?.unit;
     if (p.serialized && !device) {
       setError(
         "Choose or scan the individual device to use its selling price.",
       );
-      return;
+      return false;
     }
     value = device?.barcode ?? p.barcode;
     const serialUnit = !!device;
@@ -398,6 +404,19 @@ export function StaffWorkspace() {
     scanInput.current?.focus();
     setError("");
     setLastBill(null);
+    return true;
+  }
+  function submitScan(value: string) {
+    const code = value.trim();
+    if (!code) return;
+    if (loading || busy) {
+      setError("Wait for shop records to finish loading, then scan again.");
+      return;
+    }
+    const added = addBarcode(code);
+    setLastScan({ code, added });
+    setScan("");
+    scanInput.current?.focus();
   }
   async function deleteItem(item: Item) {
     const name = [
@@ -694,22 +713,49 @@ export function StaffWorkspace() {
                   className="staff-scan"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    addBarcode(scan.trim());
+                    submitScan(scanInput.current?.value ?? scan);
                   }}
                 >
                   <Barcode size={25} />
                   <input
                     ref={scanInput}
+                    autoFocus
                     aria-label="Scan barcode, QR, IMEI or serial"
+                    aria-describedby="scanner-instructions scanner-result"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (!e.repeat) submitScan(e.currentTarget.value);
+                      }
+                    }}
                     value={scan}
                     onChange={(e) => setScan(e.target.value)}
                     placeholder="Scan barcode, QR or IMEI, then Enter"
                     autoComplete="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
                   />
-                  <button className="button primary" disabled={!scan.trim()}>
+                  <button
+                    className="button primary"
+                    disabled={!scan.trim() || loading || busy}
+                  >
                     Add item
                   </button>
                 </form>
+                <p className="staff-hint" id="scanner-instructions">
+                  Click the scan box, then scan a Dences label, IMEI or serial.
+                  Your scanner should send Enter. You can also click Add item.
+                </p>
+                <p
+                  className="staff-hint scanner-result"
+                  id="scanner-result"
+                  role="status"
+                >
+                  {lastScan
+                    ? `${lastScan.added ? "Added to bill" : "Not added"}: ${lastScan.code}${lastScan.added ? ". Ready for the next scan." : ". Check the message above, then scan again."}`
+                    : "Ready to scan."}
+                </p>
                 <label className="staff-search">
                   <Search size={18} />
                   <input

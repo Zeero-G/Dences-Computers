@@ -3915,79 +3915,6 @@ body:has(.label-page) {
   margin: 24px 0 16px;
   font-size: 14px;
 }
-.qr-a4-sheet {
-  display: grid;
-  grid-template-columns: repeat(3, 62mm);
-  grid-auto-rows: 52mm;
-  gap: 2mm;
-  width: 190mm;
-  margin: 0 auto 12mm;
-  background: white;
-}
-.qr-device-label {
-  border: 1px solid #ccc;
-  padding: 3mm;
-  height: 52mm;
-  overflow: hidden;
-  break-inside: avoid;
-  color: #000;
-  font-family: Arial, sans-serif;
-}
-.qr-device-label > strong {
-  display: block;
-  font-size: 7pt;
-}
-.qr-device-label h2 {
-  font-size: 8pt;
-  font-weight: 700;
-  margin: 2mm 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.qr-label-body {
-  display: grid;
-  grid-template-columns: 1fr 19mm;
-  align-items: start;
-  gap: 1mm;
-}
-.qr-label-body dl {
-  margin: 0;
-  font-size: 6.5pt;
-  line-height: 1.6;
-  overflow: hidden;
-}
-.qr-label-body dl div {
-  display: flex;
-  gap: 1mm;
-  white-space: nowrap;
-}
-.qr-label-body dt::after {
-  content: ":";
-}
-.qr-label-body dd {
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.qr-label-body img {
-  width: 19mm;
-  height: 19mm;
-  image-rendering: pixelated;
-}
-.qr-device-label > p {
-  font-size: 6.5pt;
-  line-height: 1.35;
-  margin: 0.8mm 0 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.qr-device-label > b {
-  display: block;
-  font-size: 6.5pt;
-  margin-top: 0.8mm;
-}
 @media (max-width: 767px) {
   .inventory-tree summary span {
     display: block;
@@ -4006,24 +3933,6 @@ body:has(.label-page) {
   }
   .label-page .bill-controls {
     min-width: 0;
-  }
-}
-@page device-stickers {
-  size: A4 portrait;
-  margin: 10mm;
-}
-@media print {
-  .qr-a4-sheet {
-    page: device-stickers;
-    margin: 0;
-    break-after: page;
-  }
-  .qr-a4-sheet:last-child {
-    break-after: auto;
-  }
-  .qr-device-label {
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
   }
 }
 .staff-row-actions .staff-danger {
@@ -4077,36 +3986,6 @@ body:has(.label-page) {
 .bill-signatures {
   margin-top: auto;
   padding-top: 65px;
-}
-.qr-a4-sheet.phone-sheet {
-  grid-auto-rows: 42mm;
-}
-.phone-label {
-  height: 42mm;
-  padding: 2mm;
-}
-.qr-a4-sheet.accessory-sheet {
-  grid-template-columns: repeat(4, 45mm);
-  grid-auto-rows: 24mm;
-  width: 186mm;
-}
-.accessory-label {
-  height: 24mm;
-  padding: 2mm;
-  text-align: center;
-}
-.accessory-label > strong {
-  font-size: 5.5pt;
-}
-.accessory-label h2 {
-  font-size: 7pt;
-  margin: 1mm 0;
-}
-.accessory-label > img {
-  width: 14mm;
-  height: 14mm;
-  display: block;
-  margin: 0 auto;
 }
 @media (max-width: 767px) {
   .bill-paper header {
@@ -4267,5 +4146,116 @@ body:has(.label-page) {
   .bill-paper header,
   .bill-paper footer {
     break-inside: avoid;
+  }
+}
+
+.qr-roll-preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 40mm);
+  gap: 16px;
+  align-items: start;
+}
+.qr-roll-label {
+  box-sizing: border-box;
+  width: 40mm;
+  height: 46mm;
+  padding: 3mm;
+  border: 1px solid #d8d8d8;
+  overflow: hidden;
+  background: #fff;
+  color: #000;
+  font-family: Arial, sans-serif;
+  font-weight: 700;
+  text-align: left;
+  break-inside: avoid;
+}
+.qr-roll-label > strong {
+  display: block;
+  font-size: 5.4pt;
+  line-height: 1;
+  white-space: nowrap;
+}
+.qr-roll-label h2 {
+  text-align: center;
+  font-size: 7.5pt;
+  font-weight: 700;
+  line-height: 1.05;
+  height: 5.6mm;
+  margin: 0.6mm 0 2mm;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.qr-roll-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18mm;
+  gap: 2mm;
+  height: 18mm;
+}
+.qr-roll-body dl {
+  margin: 0;
+  font-size: 5.5pt;
+  line-height: 1.2;
+  font-weight: 700;
+}
+.qr-roll-body dl > div {
+  display: flex;
+  gap: 0.4mm;
+  margin-bottom: 1mm;
+  white-space: nowrap;
+}
+.qr-roll-body dt::after {
+  content: ":";
+}
+.qr-roll-body dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qr-roll-body img {
+  width: 18mm;
+  height: 18mm;
+}
+.qr-roll-label > p {
+  margin: 1mm 0 0;
+  font-size: 6.2pt;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.roll-accessory {
+  text-align: center;
+}
+.roll-accessory > img {
+  display: block;
+  width: 22mm;
+  height: 22mm;
+  margin: 2mm auto 0;
+}
+@page device-stickers {
+  size: 40mm 46mm;
+  margin: 0;
+}
+@media print {
+  .label-page,
+  .qr-roll-preview {
+    display: block;
+    width: 40mm;
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+  }
+  .label-page {
+    page: device-stickers;
+  }
+  .qr-roll-label {
+    page: device-stickers;
+    border: 0;
+    margin: 0;
+    break-after: page;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .qr-roll-label:last-child {
+    break-after: auto;
   }
 }

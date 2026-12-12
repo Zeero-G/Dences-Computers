@@ -67,23 +67,35 @@ export function LabelDocument({
       )
     );
   }
-  async function download() {
+  async function download(openForPrint = false, word = false) {
     if (!allowReprint()) return;
+    const printTab = openForPrint ? window.open("about:blank", "_blank") : null;
+    if (openForPrint && !printTab) {
+      setError("Allow the print PDF to open, or use Download roll PDF.");
+      return;
+    }
     setDownloading(true);
     setError("");
     try {
-      const response = await fetch(`/api/business/label-pdf?${params}`, {
-        cache: "no-store",
-      });
+      const response = await fetch(
+        `/api/business/${word ? "label-docx" : "label-pdf"}?${params}`,
+        {
+          cache: "no-store",
+        },
+      );
       if (!response.ok)
         throw new Error((await response.json()).error ?? "PDF download failed");
       const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `dences-qr-stickers-${offset + 1}.pdf`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      if (printTab) printTab.location.replace(url);
+      else {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `dences-qr-stickers-40x46-${offset + 1}.${word ? "docx" : "pdf"}`;
+        link.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 300000);
     } catch (e) {
+      printTab?.close();
       setError((e as Error).message);
     } finally {
       setDownloading(false);
@@ -95,21 +107,26 @@ export function LabelDocument({
         <Link href="/staff">Back to workspace</Link>
         <button
           className="button primary"
-          disabled={!batch?.labels.length}
-          onClick={() => {
-            if (allowReprint()) window.print();
-          }}
+          disabled={!batch?.labels.length || downloading}
+          onClick={() => void download(true)}
         >
           <Printer size={17} />
-          Print A4 stickers
+          Open print-ready PDF
         </button>
         <button
           className="button secondary"
           disabled={!batch?.labels.length || downloading}
-          onClick={download}
+          onClick={() => void download()}
         >
           <Download size={17} />
-          {downloading ? "Preparing PDF…" : "Download A4 PDF"}
+          {downloading ? "Preparing download…" : "Download roll PDF"}
+        </button>
+        <button
+          className="button secondary"
+          disabled={!batch?.labels.length || downloading}
+          onClick={() => void download(false, true)}
+        >
+          Download Word labels
         </button>
         <label className="staff-check">
           <input
@@ -153,10 +170,10 @@ export function LabelDocument({
         </button>
         {markedMessage && <p role="status">{markedMessage}</p>}
         <p>
-          Phones: 62 × 42 mm, 15 per A4 page. Accessories: 45 × 24 mm, 40 per
-          page. Print at 100% / actual size with headers and footers off. Mark
-          successful prints afterwards; downloading or cancelling the print
-          dialog does not mark them.
+          Roll labels: 40 mm wide × 46 mm high, one sticker per page. Select the
+          same paper size in your label printer and print at 100% / actual size,
+          with no margins or headers and footers. Mark successful prints
+          afterwards; downloading or cancelling does not mark them.
         </p>
         {batch && (
           <p>
@@ -190,77 +207,59 @@ export function LabelDocument({
           Loading device stickers…
         </p>
       )}
-      {batch &&
-        [false, true].flatMap((compact) => {
-          const labels = batch.labels.filter((l) => !!l.compact === compact),
-            size = compact ? 40 : 15;
-          return Array.from(
-            { length: Math.ceil(labels.length / size) },
-            (_, page) => (
-              <div
-                key={`${compact}-${page}`}
-                className={`qr-a4-sheet ${compact ? "accessory-sheet" : "phone-sheet"}`}
-              >
-                {labels.slice(page * size, page * size + size).map((label) => (
-                  <article
-                    className={`qr-device-label ${compact ? "accessory-label" : "phone-label"}`}
-                    key={label.barcode}
-                  >
-                    <strong>DENCES COMPUTERS &amp; MOBILE</strong>
-                    <h2>{label.name}</h2>
-                    {compact ? (
-                      <img
-                        src={`/api/business/qrs/${encodeURIComponent(label.barcode)}`}
-                        width={60}
-                        height={60}
-                        alt="Product QR"
-                      />
-                    ) : (
-                      <>
-                        <div className="qr-label-body">
-                          <dl>
-                            <div>
-                              <dt>Storage</dt>
-                              <dd>{label.storage || "—"}</dd>
-                            </div>
-                            <div>
-                              <dt>OS</dt>
-                              <dd>{label.osVersion || "Unknown"}</dd>
-                            </div>
-                            <div>
-                              <dt>Condition</dt>
-                              <dd>{label.condition}</dd>
-                            </div>
-                            <div>
-                              <dt>Colour</dt>
-                              <dd>{label.color || "—"}</dd>
-                            </div>
-                            <div>
-                              <dt>Battery</dt>
-                              <dd>
-                                {label.batteryHealth == null
-                                  ? "Unknown"
-                                  : `${label.batteryHealth}%`}
-                              </dd>
-                            </div>
-                          </dl>
-                          <img
-                            src={`/api/business/qrs/${encodeURIComponent(label.barcode)}`}
-                            width={90}
-                            height={90}
-                            alt="Device QR"
-                          />
+      {batch && (
+        <div className="qr-roll-preview">
+          {batch.labels.map((label) => (
+            <article
+              className={`qr-roll-label ${label.compact ? "roll-accessory" : "roll-phone"}`}
+              key={label.barcode}
+            >
+              <strong>DENCES COMPUTERS &amp; MOBILE</strong>
+              <h2>{label.name}</h2>
+              {label.compact ? (
+                <img
+                  src={`/api/business/qrs/${encodeURIComponent(label.barcode)}`}
+                  width={84}
+                  height={84}
+                  alt="Product QR"
+                />
+              ) : (
+                <>
+                  <div className="qr-roll-body">
+                    <dl>
+                      {[
+                        ["Storage", label.storage || "—"],
+                        ["OS", label.osVersion || "Unknown"],
+                        ["Condition", label.condition],
+                        ["Colour", label.color || "—"],
+                        [
+                          "Battery",
+                          label.batteryHealth == null
+                            ? "Unknown"
+                            : `${label.batteryHealth}%`,
+                        ],
+                      ].map(([name, value]) => (
+                        <div key={name}>
+                          <dt>{name}</dt>
+                          <dd>{value}</dd>
                         </div>
-                        <p>IMEI: {label.imei || "—"}</p>
-                        {label.imei2 && <p>IMEI 2: {label.imei2}</p>}
-                      </>
-                    )}
-                  </article>
-                ))}
-              </div>
-            ),
-          );
-        })}
+                      ))}
+                    </dl>
+                    <img
+                      src={`/api/business/qrs/${encodeURIComponent(label.barcode)}`}
+                      width={68}
+                      height={68}
+                      alt="Device QR"
+                    />
+                  </div>
+                  <p>IMEI: {label.imei || "—"}</p>
+                  {label.imei2 && <p>IMEI 2: {label.imei2}</p>}
+                </>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
