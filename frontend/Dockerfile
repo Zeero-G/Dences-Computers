@@ -1,4 +1,4 @@
-FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS secure-base
+FROM node:26-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS secure-base
 COPY infra/docker/prepare-node.sh /tmp/prepare-node.sh
 RUN bash /tmp/prepare-node.sh && rm /tmp/prepare-node.sh
 
