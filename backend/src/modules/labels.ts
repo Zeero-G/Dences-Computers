@@ -25,7 +25,10 @@ function describe(product: Product, unit?: StockUnit) {
       (
         unit?.labelPrintedAt ?? (!unit ? product.labelPrintedAt : null)
       )?.toISOString() ?? null,
-    name: product.groupName || product.name,
+    name:
+      product.category === "Accessories"
+        ? product.name
+        : product.groupName || product.name,
     price: unit?.sellingPrice ?? product.sellingPrice,
     serial: unit?.serial ?? "",
     imei: unit?.imei ?? "",
@@ -61,9 +64,26 @@ export async function labelBatch(
     lotId?: string;
     offset?: number;
     includePrinted?: boolean;
+    printStatus?: "all" | "printed" | "unprinted";
+    category?: string;
+    stockGroup?: string;
   },
 ) {
   manager(actor);
+  if (
+    options.category &&
+    !["Accessories", "Phones", "Laptops"].includes(options.category)
+  )
+    throw new BusinessError("Invalid sticker category");
+  if (
+    options.printStatus &&
+    !["all", "printed", "unprinted"].includes(options.printStatus)
+  )
+    throw new BusinessError("Invalid printed status");
+  const matches = (at: Date | null) =>
+    options.printStatus === "printed"
+      ? !!at
+      : options.printStatus === "all" || options.includePrinted || !at;
   if (options.barcode) {
     const unit = await database().stockUnit.findUnique({
       where: { barcode: options.barcode },
@@ -72,11 +92,10 @@ export async function labelBatch(
     if (unit) {
       shopAccess(actor, unit.product.shopId);
       return {
-        labels:
-          !options.includePrinted && unit.labelPrintedAt
-            ? []
-            : [describe(unit.product, unit)],
-        total: !options.includePrinted && unit.labelPrintedAt ? 0 : 1,
+        labels: !matches(unit.labelPrintedAt)
+          ? []
+          : [describe(unit.product, unit)],
+        total: !matches(unit.labelPrintedAt) ? 0 : 1,
         offset: 0,
       };
     }
@@ -87,11 +106,8 @@ export async function labelBatch(
     shopAccess(actor, product.shopId);
     if (!product.serialized)
       return {
-        labels:
-          !options.includePrinted && product.labelPrintedAt
-            ? []
-            : [describe(product)],
-        total: !options.includePrinted && product.labelPrintedAt ? 0 : 1,
+        labels: !matches(product.labelPrintedAt) ? [] : [describe(product)],
+        total: !matches(product.labelPrintedAt) ? 0 : 1,
         offset: 0,
       };
     options = { ...options, shopId: product.shopId };
@@ -108,29 +124,70 @@ async function availableLabels(
     lotId?: string;
     offset?: number;
     includePrinted?: boolean;
+    printStatus?: "all" | "printed" | "unprinted";
+    category?: string;
+    stockGroup?: string;
   },
 ) {
   const offset = options.offset ?? 0;
   if (!Number.isInteger(offset) || offset < 0)
     throw new BusinessError("Invalid sticker page");
+  const status =
+    options.printStatus ?? (options.includePrinted ? "all" : "unprinted");
+  const printed =
+    status === "all"
+      ? {}
+      : { labelPrintedAt: status === "printed" ? { not: null } : null };
+  const productWhere = {
+    shopId: options.shopId,
+    deletedAt: null,
+    ...(options.category ? { category: options.category } : {}),
+    ...(options.stockGroup ? { stockGroup: options.stockGroup } : {}),
+  };
   const where = {
     ...extra,
     sold: false,
-    ...(!options.includePrinted ? { labelPrintedAt: null } : {}),
-    product: { shopId: options.shopId, deletedAt: null },
+    ...printed,
+    product: productWhere,
     ...(options.lotId ? { lotId: options.lotId } : {}),
   };
-  const [units, total] = await database().$transaction([
-    database().stockUnit.findMany({
-      where,
-      include: { product: true },
-      orderBy: [{ productId: "asc" }, { id: "asc" }],
-      skip: offset,
-      take: 500,
-    }),
-    database().stockUnit.count({ where }),
-  ]);
-  return { labels: units.map((u) => describe(u.product, u)), total, offset };
+  const quantityWhere = {
+    ...productWhere,
+    ...(extra.productId ? { id: extra.productId } : {}),
+    serialized: false,
+    ...printed,
+    lots: {
+      some: {
+        remaining: { gt: 0 },
+        ...(options.lotId ? { id: options.lotId } : {}),
+      },
+    },
+  };
+  const [units, products, unitCount, productCount] =
+    await database().$transaction([
+      database().stockUnit.findMany({
+        where,
+        include: { product: true },
+        orderBy: { barcode: "asc" },
+        take: offset + 500,
+      }),
+      database().product.findMany({
+        where: quantityWhere,
+        orderBy: { barcode: "asc" },
+        take: offset + 500,
+      }),
+      database().stockUnit.count({ where }),
+      database().product.count({ where: quantityWhere }),
+    ]);
+  const labels = [
+    ...units.map((u) => describe(u.product, u)),
+    ...products.map((p) => describe(p)),
+  ].sort((a, b) => a.barcode.localeCompare(b.barcode));
+  return {
+    labels: labels.slice(offset, offset + 500),
+    total: unitCount + productCount,
+    offset,
+  };
 }
 function checkId(value: string) {
   if (!/^[A-Z0-9-]{4,40}$/.test(value))
@@ -236,6 +293,26 @@ export async function labelsPdf(labels: DeviceLabel[]) {
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   // Roll stock: every PDF page is one physical 40 × 46 mm sticker.
   for (const label of labels) {
+    if (label.compact) {
+      const page = pdf.addPage([mm(30), mm(20)]);
+      const words = printable(label.name).split(/\s+/);
+      const lines: string[] = [];
+      let line = "";
+      for (const word of words) {
+        if (line && bold.widthOfTextAtSize(`${line} ${word}`, 6) > mm(26)) {
+          lines.push(line);
+          line = word;
+        } else line = line ? `${line} ${word}` : word;
+      }
+      if (line) lines.push(line);
+      const visible =
+        lines.length > 2 ? [lines[0], lines.slice(1).join(" ")] : lines;
+      visible.forEach((text, i) =>
+        fit(page, bold, text, mm(2), mm(17.3 - i * 2.2), mm(26), 6, true),
+      );
+      drawVectorQr(page, label.barcode, mm(9), mm(1.3), mm(12));
+      continue;
+    }
     const page = pdf.addPage([mm(40), mm(46)]);
     const x = mm(3),
       width = mm(34);
@@ -256,10 +333,6 @@ export async function labelsPdf(labels: DeviceLabel[]) {
       .forEach((name, i) =>
         fit(page, bold, name, x, mm(38.7 - i * 2.9), width, 7.5, true),
       );
-    if (label.compact) {
-      drawVectorQr(page, label.barcode, mm(9), mm(7), mm(22));
-      continue;
-    }
     const rows = [
       `Storage: ${label.storage || "-"}`,
       `OS: ${label.osVersion || "Unknown"}`,

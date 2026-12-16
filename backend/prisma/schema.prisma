@@ -84,6 +84,7 @@ model Product {
   name String
   brand String
   category String
+  stockGroup String @default("")
   condition String
   barcode String @unique
   serialized Boolean @default(false)

@@ -44,6 +44,7 @@ export type Item = {
   name: string;
   brand: string;
   category: string;
+  stockGroup: string;
   condition: string;
   barcode: string;
   serialized: boolean;

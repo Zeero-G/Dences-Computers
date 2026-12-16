@@ -8,6 +8,7 @@ export const productInput = z.object({
   name: text().min(1),
   brand: text(100),
   category: z.enum(["Laptops", "Phones", "Accessories"]),
+  stockGroup: text(100).default(""),
   condition: z.enum(["New", "Used"]),
   barcode: z
     .string()
@@ -45,6 +46,7 @@ export const deviceDetailsInput = z.object({
   warranty: text(500).nullable().default(null),
 });
 export const stockInput = z.object({
+  warranty: text(500).min(1).optional(),
   productId: id,
   quantity: z.number().int().min(1).max(10000),
   unitCost: minor,

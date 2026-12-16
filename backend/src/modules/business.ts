@@ -123,7 +123,9 @@ export async function catalogue() {
       groupName: p.groupName,
       warranty:
         p.category === "Accessories"
-          ? p.shop.accessoryWarranty || "Warranty confirmed at sale"
+          ? p.warranty ||
+            p.shop.accessoryWarranty ||
+            "Warranty confirmed at sale"
           : p.category === "Phones" && p.condition === "New"
             ? p.shop.newPhoneWarranty || "Warranty confirmed at sale"
             : "Warranty confirmed at sale",
@@ -293,7 +295,11 @@ export async function setProductDeleted(
     return updated;
   });
 }
-export async function receiveStock(actor: Actor, input: unknown) {
+export async function receiveStock(
+  actor: Actor,
+  input: unknown,
+  transaction?: Tx,
+) {
   manager(actor);
   const data = v.stockInput.parse(input);
   for (const u of data.units) u.serial ||= u.imei ?? "";
@@ -301,7 +307,7 @@ export async function receiveStock(actor: Actor, input: unknown) {
     ...data,
     units: [...data.units].sort((a, b) => a.serial.localeCompare(b.serial)),
   });
-  return atomic(async (tx) => {
+  const work = async (tx: Tx) => {
     const p = await tx.product.findUniqueOrThrow({
       where: { id: data.productId },
     });
@@ -425,7 +431,14 @@ export async function receiveStock(actor: Actor, input: unknown) {
     )
       throw new BusinessError("Enter a selling price for each received item");
     if (!p.serialized)
-      await tx.product.update({ where: { id: p.id }, data: { sellingPrice } });
+      await tx.product.update({
+        where: { id: p.id },
+        data: {
+          sellingPrice,
+          ...(data.warranty ? { warranty: data.warranty } : {}),
+          labelPrintedAt: null,
+        },
+      });
     const lot = await tx.stockLot.create({
       data: {
         productId: p.id,
@@ -464,7 +477,8 @@ export async function receiveStock(actor: Actor, input: unknown) {
       ...lot,
       units: createdUnits,
     };
-  });
+  };
+  return transaction ? work(transaction) : atomic(work);
 }
 export async function updateDevice(
   actor: Actor,

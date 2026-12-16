@@ -1,0 +1,1 @@
+ALTER TABLE "Product" ADD COLUMN "stockGroup" TEXT NOT NULL DEFAULT '';

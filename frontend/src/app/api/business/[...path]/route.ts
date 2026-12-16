@@ -167,25 +167,42 @@ async function handle(
           lotId: url.searchParams.get("lot") ?? undefined,
           offset: Number(url.searchParams.get("offset") ?? 0),
           includePrinted: url.searchParams.get("reprint") === "true",
+          printStatus: (url.searchParams.get("status") ?? undefined) as
+            "all" | "printed" | "unprinted" | undefined,
+          category: url.searchParams.get("category") ?? undefined,
+          stockGroup: url.searchParams.get("group") ?? undefined,
         });
         if (route === "label-batch") return reply(batch);
+        const copies = Number(url.searchParams.get("copies") ?? 1);
+        if (
+          !Number.isInteger(copies) ||
+          copies < 1 ||
+          copies > 500 ||
+          copies * batch.labels.length > 500
+        )
+          throw new business.BusinessError(
+            "Choose up to 500 stickers per download",
+          );
+        const labels = batch.labels.flatMap((label) =>
+          Array.from({ length: copies }, () => label),
+        );
         if (route === "label-docx")
-          return new Response(await business.labelsDocx(batch.labels), {
+          return new Response(await business.labelsDocx(labels), {
             headers: {
               ...headers,
               "Content-Type":
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
               "Content-Disposition":
-                'attachment; filename="dences-40x46-roll-labels.docx"',
+                'attachment; filename="dences-roll-labels.docx"',
             },
           });
-        const bytes = await business.labelsPdf(batch.labels);
+        const bytes = await business.labelsPdf(labels);
         return new Response(Buffer.from(bytes), {
           headers: {
             ...headers,
             "Content-Type": "application/pdf",
             "Content-Disposition":
-              'attachment; filename="dences-qr-stickers-40x46-roll.pdf"',
+              'attachment; filename="dences-qr-stickers-roll.pdf"',
           },
         });
       }
@@ -331,6 +348,8 @@ async function handle(
         return reply(await business.markLabelsPrinted(user, input));
       if (route === "products")
         return reply(await business.saveProduct(user, input), 201);
+      if (route === "quick-stock")
+        return reply(await business.quickStock(user, input), 201);
       if (route === "stock")
         return reply(await business.receiveStock(user, input), 201);
       if (route === "sales")

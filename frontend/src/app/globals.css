@@ -4225,13 +4225,21 @@ body:has(.label-page) {
   white-space: nowrap;
 }
 .roll-accessory {
+  width: 30mm;
+  height: 20mm;
+  padding: 1.5mm 2mm;
   text-align: center;
+}
+.roll-accessory h2 {
+  font-size: 6pt;
+  height: 4.4mm;
+  margin: 0 0 0.4mm;
 }
 .roll-accessory > img {
   display: block;
-  width: 22mm;
-  height: 22mm;
-  margin: 2mm auto 0;
+  width: 12mm;
+  height: 12mm;
+  margin: 0 auto;
 }
 @page device-stickers {
   size: 40mm 46mm;
@@ -4849,5 +4857,42 @@ body:has(.label-page) {
   }
   .exchange-scanner > .button {
     width: 100%;
+  }
+}
+
+.quick-stock .staff-table-wrap input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 100px;
+}
+.quick-stock td small {
+  display: block;
+  color: var(--muted);
+}
+.quick-stock td:nth-child(2) {
+  min-width: 190px;
+}
+@page accessory-stickers {
+  size: 30mm 20mm;
+  margin: 0;
+}
+@media print {
+  .qr-roll-label.roll-accessory {
+    page: accessory-stickers;
+  }
+}
+.quick-stock > form {
+  min-width: 0;
+}
+.quick-stock .staff-table-wrap input:not([type="checkbox"]) {
+  min-height: 40px;
+  padding: 9px 10px;
+  border: 1px solid #dcdcdc;
+  border-radius: 8px;
+  font: inherit;
+  background: #fff;
+}
+@media (max-width: 767px) {
+  .quick-stock .staff-table-wrap input:not([type="checkbox"]) {
+    font-size: 16px;
   }
 }

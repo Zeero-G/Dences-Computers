@@ -55,3 +55,7 @@ Phone number, hosting, production catalogue, delivery terms, refund/consignment 
 ## Repository Layout
 
 frontend/ owns web routes/UI. backend/ owns services, schema, SQL migrations and tests. Root DESIGN.md is canonical. Architecture, diagrams and current verification are in docs/.
+
+Accessory opening-stock workflow imports names/model differences and accessory groups from the owner's `data/Stock.xlsx`. Spreadsheet quantities remain editable suggestions in product specs; importing names does not receive inventory or invent prices/costs. Owner/admin can receive up to 50 selected accessory rows atomically with cost, selling price, warranty and quantity. Receiving quantity stock saves the item warranty and marks its item-type sticker as needing print again. Existing full product creation remains available.
+
+Sticker selection includes category, accessory group, Not printed / Already printed / All, and a copies-per-item setting (500 stickers maximum per download). Quantity accessories appear once per item type with a shared scanning QR; copies repeat that QR. Accessory labels are 30 × 20 mm with only the full item name and QR; phone/laptop labels retain 40 × 46 mm details. Successful printing must be confirmed manually; download alone never marks labels printed. Physical small-label printer/scanner validation is still required.

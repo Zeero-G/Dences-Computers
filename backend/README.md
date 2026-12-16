@@ -27,3 +27,13 @@ For this machine, `npm run local:setup` provisions a separate project-local deve
 Run integration tests with a separate database whose name ends in `_test`: migrate it, build frontend, then `npm run test:backend`. The guard prevents accidental use of the normal app database. Fixtures are synthetic and remain in that disposable test database.
 
 See [implementation scope](../docs/backend-implementation.md), [current architecture](../docs/architecture/current-system.md) and [Docker operation](../infra/docker/README.md).
+
+## Opening accessory stock
+
+`data/stock-import.json` is the reviewed extraction of the owner's `Stock.xlsx`: names include model codes, and back covers are separate model/material combinations. `stockGroup` keeps spreadsheet groups separate from the public Accessories category. Sheet quantities are suggestions in product specs, not stock lots. No prices, acquisition costs or warranties are guessed.
+
+The local-only operator command `node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/import-stock.ts` lists shop IDs. With explicit authorization, `--clear-only` creates a private PostgreSQL custom-format backup in `.local/backups/` and calls the existing audited business reset; accounts, shop settings, receipt sequences and audit history remain. `--shop=mobile` or `--shop=computer` imports names only into an empty shop. Repeat `--shop` to choose both. `--clear-business-data` together with shop arguments backs up, resets all shops, then imports. Never run a reset simply to repeat an import; restore a backup through a separately reviewed recovery procedure if needed.
+
+In Inventory, Quick accessory stock entry receives up to 50 selected quantity-tracked accessories through `POST /api/business/quick-stock`. The batch and each stock receipt have retry IDs. Costs, prices, quantity, warranty, movement history, audit and outbox save in one serializable transaction. Workers cannot call it. Item warranties prefill accessory billing and appear in the public catalogue when published.
+
+Sticker batches now include stocked quantity products as well as unsold devices. Filter by `category`, `group`, and `status=unprinted|printed|all`; `copies` repeats each selected label for PDF/Word exports, with a 500-page limit. Print status is per accessory item type, not per physical unit. Receiving more quantity stock resets that type to unprinted. Confirm successful prints manually. Accessory paper is 30 × 20 mm (name + QR), other labels remain 40 × 46 mm; choose a category before printing a roll to avoid mixed paper sizes.

@@ -34,3 +34,5 @@ export {
 } from "../../../backend/src/modules/corrections";
 
 export { exchanges } from "../../../backend/src/modules/exchanges";
+
+export { quickStock } from "../../../backend/src/modules/quick-stock";

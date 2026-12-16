@@ -6,6 +6,7 @@ import {
 } from "./device-fields";
 import { FinanceCorrectionForm } from "./finance-correction-form";
 import { CorrectionDetails } from "./record-correction-details";
+import { QuickStock } from "./quick-stock";
 import { ExchangePanel } from "./exchange-panel";
 import { StatisticsPanel } from "./statistics-panel";
 import { normalizeDeviceOs } from "../../../backend/src/lib/device-os";
@@ -515,7 +516,7 @@ export function StaffWorkspace() {
           serialized: serialUnit,
           warranty:
             p.category === "Accessories"
-              ? (shop?.accessoryWarranty ?? "")
+              ? p.warranty || (shop?.accessoryWarranty ?? "")
               : p.category === "Phones" && p.condition === "New"
                 ? (shop?.newPhoneWarranty ?? "")
                 : "",
@@ -572,9 +573,11 @@ export function StaffWorkspace() {
         shopId,
         ...blankProduct,
         sellingPrice: undefined,
+        warranty: edit?.warranty ?? "No warranty",
         name: f.get("name"),
         brand: f.get("brand"),
         category: f.get("category"),
+        stockGroup: f.get("stockGroup") ?? "",
         condition: f.get("condition"),
         serialized: f.get("serialized") === "on",
         lowStock: Number(f.get("lowStock")),
@@ -628,7 +631,10 @@ export function StaffWorkspace() {
           quantity: Number(f.get("quantity")),
           unitCost: receive.serialized ? 0 : asMinor(f.get("cost")),
           ...(!receive.serialized
-            ? { sellingPrice: asMinor(f.get("sellingPrice")) }
+            ? {
+                sellingPrice: asMinor(f.get("sellingPrice")),
+                warranty: String(f.get("warranty")),
+              }
             : {}),
           supplier: "",
           reference: "",
@@ -1308,6 +1314,22 @@ export function StaffWorkspace() {
                 </button>
               )}
             </div>
+            {canManage && (
+              <QuickStock
+                key={shopId}
+                shopId={shopId}
+                items={items}
+                onSaved={() => setRevision((n) => n + 1)}
+              />
+            )}
+            {canManage && (
+              <Link
+                className="button secondary"
+                href={`/staff/labels/all?shop=${encodeURIComponent(shopId)}`}
+              >
+                Choose stickers to print
+              </Link>
+            )}
             {canManage && productOpen && (
               <form
                 className="staff-editor"
@@ -1347,6 +1369,14 @@ export function StaffWorkspace() {
                       defaultValue={(edit ?? variantSource)?.name}
                       required
                       maxLength={200}
+                    />
+                  </Field>
+                  <Field label="Accessory group (optional)">
+                    <input
+                      name="stockGroup"
+                      maxLength={100}
+                      defaultValue={edit?.stockGroup ?? ""}
+                      placeholder="e.g. Cables, Docks, Back Covers"
                     />
                   </Field>
                   <Field label="Brand">
@@ -1543,6 +1573,21 @@ export function StaffWorkspace() {
                             ? receive.sellingPrice / 100
                             : ""
                         }
+                      />
+                    </Field>
+                  )}
+                  {!receive.serialized && (
+                    <Field label="Warranty *">
+                      <input
+                        name="warranty"
+                        required
+                        maxLength={500}
+                        defaultValue={
+                          receive.warranty === "No warranty"
+                            ? ""
+                            : receive.warranty
+                        }
+                        placeholder="e.g. 6 months or No warranty"
                       />
                     </Field>
                   )}

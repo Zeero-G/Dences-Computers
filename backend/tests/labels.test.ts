@@ -61,8 +61,13 @@ test("40 × 46 mm roll PDF prints one unique sticker per page without acquisitio
     ]),
   );
   assert.equal(mixed.getPageCount(), 3);
-  for (const doc of [pdf, await PDFDocument.load(compact), mixed]) {
-    for (const page of doc.getPages()) {
+  for (const [docIndex, doc] of [
+    pdf,
+    await PDFDocument.load(compact),
+    mixed,
+  ].entries()) {
+    for (const [pageIndex, page] of doc.getPages().entries()) {
+      const accessory = docIndex === 1 || (docIndex === 2 && pageIndex === 1);
       assert.equal(
         page.node
           .Resources()
@@ -71,8 +76,13 @@ test("40 × 46 mm roll PDF prints one unique sticker per page without acquisitio
         0,
         "QR must use vector paths rather than a raster image",
       );
-      assert.ok(Math.abs(page.getWidth() - (40 * 72) / 25.4) < 0.001);
-      assert.ok(Math.abs(page.getHeight() - (46 * 72) / 25.4) < 0.001);
+      assert.ok(
+        Math.abs(page.getWidth() - ((accessory ? 30 : 40) * 72) / 25.4) < 0.001,
+      );
+      assert.ok(
+        Math.abs(page.getHeight() - ((accessory ? 20 : 46) * 72) / 25.4) <
+          0.001,
+      );
     }
   }
   if (process.env.ROLL_PREVIEW_PATH)

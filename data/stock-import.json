@@ -1,0 +1,1037 @@
+{
+  "source": "Stock.xlsx",
+  "rows": [
+    {
+      "name": "Airpods 1st Gen - A2083",
+      "stockGroup": "Airpods",
+      "quantity": 35,
+      "sourceRow": 2
+    },
+    {
+      "name": "Airpods 2nd Gen - A3049",
+      "stockGroup": "Airpods",
+      "quantity": 28,
+      "sourceRow": 3
+    },
+    {
+      "name": "Airpods 3rd Gen - A2565",
+      "stockGroup": "Airpods",
+      "quantity": 11,
+      "sourceRow": 4
+    },
+    {
+      "name": "Smart Barry - B06",
+      "stockGroup": "Airpods",
+      "quantity": 2,
+      "sourceRow": 5
+    },
+    {
+      "name": "Kia - KL-56",
+      "stockGroup": "Airpods",
+      "quantity": 2,
+      "sourceRow": 6
+    },
+    {
+      "name": "Smart Barry - i9s",
+      "stockGroup": "Airpods",
+      "quantity": 2,
+      "sourceRow": 7
+    },
+    {
+      "name": "Oale - ifree 3",
+      "stockGroup": "Airpods",
+      "quantity": 4,
+      "sourceRow": 8
+    },
+    {
+      "name": "Hitage Swag - TWS-143",
+      "stockGroup": "Airpods",
+      "quantity": 2,
+      "sourceRow": 9
+    },
+    {
+      "name": "Calus - X60 Pro",
+      "stockGroup": "Airpods",
+      "quantity": 1,
+      "sourceRow": 10
+    },
+    {
+      "name": "Calus - ENC-2Pro",
+      "stockGroup": "Airpods",
+      "quantity": 1,
+      "sourceRow": 11
+    },
+    {
+      "name": "Calus - ENC-6Pro",
+      "stockGroup": "Airpods",
+      "quantity": 1,
+      "sourceRow": 12
+    },
+    {
+      "name": "Calus - Ap4",
+      "stockGroup": "Airpods",
+      "quantity": 5,
+      "sourceRow": 13
+    },
+    {
+      "name": "Calus - Air P2",
+      "stockGroup": "Airpods",
+      "quantity": 2,
+      "sourceRow": 14
+    },
+    {
+      "name": "Smart Barry - H30 Plus",
+      "stockGroup": "Airpods",
+      "quantity": 4,
+      "sourceRow": 15
+    },
+    {
+      "name": "Airpod Case",
+      "stockGroup": "Airpods",
+      "quantity": 2,
+      "sourceRow": 17
+    },
+    {
+      "name": "Seleago - S1",
+      "stockGroup": "Cables",
+      "quantity": 52,
+      "sourceRow": 19
+    },
+    {
+      "name": "TN Data Cable - 120",
+      "stockGroup": "Cables",
+      "quantity": 25,
+      "sourceRow": 20
+    },
+    {
+      "name": "Eleker Cable",
+      "stockGroup": "Cables",
+      "quantity": 10,
+      "sourceRow": 21
+    },
+    {
+      "name": "Hitage Faster Series - DC-82",
+      "stockGroup": "Cables",
+      "quantity": 8,
+      "sourceRow": 22
+    },
+    {
+      "name": "Hitage Braided Cable - WB-67",
+      "stockGroup": "Cables",
+      "quantity": 18,
+      "sourceRow": 23
+    },
+    {
+      "name": "Hitage Burst Series - WB-752",
+      "stockGroup": "Cables",
+      "quantity": 6,
+      "sourceRow": 24
+    },
+    {
+      "name": "Soloffer 5.0A - CC53",
+      "stockGroup": "Cables",
+      "quantity": 36,
+      "sourceRow": 25
+    },
+    {
+      "name": "Swilloo - So1V",
+      "stockGroup": "Cables",
+      "quantity": 9,
+      "sourceRow": 26
+    },
+    {
+      "name": "Blberri 3.1A - BLB-627",
+      "stockGroup": "Cables",
+      "quantity": 9,
+      "sourceRow": 27
+    },
+    {
+      "name": "Kia 3.1A - KM-M01",
+      "stockGroup": "Cables",
+      "quantity": 2,
+      "sourceRow": 28
+    },
+    {
+      "name": "3 in 1 Cable",
+      "stockGroup": "Cables",
+      "quantity": 4,
+      "sourceRow": 29
+    },
+    {
+      "name": "Super Charge Cable - JP-724A",
+      "stockGroup": "Cables",
+      "quantity": 16,
+      "sourceRow": 30
+    },
+    {
+      "name": "Digit Cable",
+      "stockGroup": "Cables",
+      "quantity": 9,
+      "sourceRow": 31
+    },
+    {
+      "name": "GTL Data Cable - GTL-016",
+      "stockGroup": "Cables",
+      "quantity": 5,
+      "sourceRow": 32
+    },
+    {
+      "name": "E-Strong Fast Charge - Qi-15",
+      "stockGroup": "Cables",
+      "quantity": 10,
+      "sourceRow": 33
+    },
+    {
+      "name": "E-Strong Fast Charge - Qi-29",
+      "stockGroup": "Cables",
+      "quantity": 10,
+      "sourceRow": 34
+    },
+    {
+      "name": "Lovesn Cable - F6",
+      "stockGroup": "Cables",
+      "quantity": 10,
+      "sourceRow": 35
+    },
+    {
+      "name": "Hitage Premium - WP-27",
+      "stockGroup": "Cables",
+      "quantity": 8,
+      "sourceRow": 36
+    },
+    {
+      "name": "A+ Type C - Lightning",
+      "stockGroup": "Apple Cables",
+      "quantity": 9,
+      "sourceRow": 38
+    },
+    {
+      "name": "A+ Type C - Lightning - A2795",
+      "stockGroup": "Apple Cables",
+      "quantity": 15,
+      "sourceRow": 39
+    },
+    {
+      "name": "Original Type C - Lightning",
+      "stockGroup": "Apple Cables",
+      "quantity": 16,
+      "sourceRow": 40
+    },
+    {
+      "name": "A+ Type C - Type C",
+      "stockGroup": "Apple Cables",
+      "quantity": 10,
+      "sourceRow": 41
+    },
+    {
+      "name": "Original Type C - Type C",
+      "stockGroup": "Apple Cables",
+      "quantity": 13,
+      "sourceRow": 42
+    },
+    {
+      "name": "Samsung Type C - C Cable",
+      "stockGroup": "Apple Cables",
+      "quantity": 18,
+      "sourceRow": 44
+    },
+    {
+      "name": "Samsung 45W PD Original Dock",
+      "stockGroup": "Docks",
+      "quantity": 2,
+      "sourceRow": 46
+    },
+    {
+      "name": "A+ Samsung 45W PD Adapter",
+      "stockGroup": "Docks",
+      "quantity": 1,
+      "sourceRow": 47
+    },
+    {
+      "name": "A+ Samsung 25W PD Adapter",
+      "stockGroup": "Docks",
+      "quantity": 3,
+      "sourceRow": 48
+    },
+    {
+      "name": "Apple 20W Original Dock",
+      "stockGroup": "Docks",
+      "quantity": 18,
+      "sourceRow": 50
+    },
+    {
+      "name": "A+ Apple Dock",
+      "stockGroup": "Docks",
+      "quantity": 2,
+      "sourceRow": 51
+    },
+    {
+      "name": "Digit Dock",
+      "stockGroup": "Docks",
+      "quantity": 22,
+      "sourceRow": 53
+    },
+    {
+      "name": "Koolak Home Charger - KLK-1003",
+      "stockGroup": "Docks",
+      "quantity": 10,
+      "sourceRow": 54
+    },
+    {
+      "name": "Oale Dock - ifast 80u",
+      "stockGroup": "Docks",
+      "quantity": 8,
+      "sourceRow": 55
+    },
+    {
+      "name": "Smart Berry Dock - PD-02",
+      "stockGroup": "Docks",
+      "quantity": 1,
+      "sourceRow": 56
+    },
+    {
+      "name": "Original Quick Acting Charger - LDO-BY10",
+      "stockGroup": "Docks",
+      "quantity": 8,
+      "sourceRow": 57
+    },
+    {
+      "name": "E-Strong Dual Port - ES-B86",
+      "stockGroup": "Docks",
+      "quantity": 7,
+      "sourceRow": 58
+    },
+    {
+      "name": "E-Strong Dual Port - ES-D85",
+      "stockGroup": "Docks",
+      "quantity": 3,
+      "sourceRow": 59
+    },
+    {
+      "name": "Koolak Home Charger - KLK-1004",
+      "stockGroup": "Docks",
+      "quantity": 5,
+      "sourceRow": 60
+    },
+    {
+      "name": "Koolak Home Charger - KLK-1007",
+      "stockGroup": "Docks",
+      "quantity": 7,
+      "sourceRow": 61
+    },
+    {
+      "name": "Blberri Super Fast Charger - BLB-607",
+      "stockGroup": "Docks",
+      "quantity": 7,
+      "sourceRow": 62
+    },
+    {
+      "name": "Soloffer 5A - TC-58",
+      "stockGroup": "Docks",
+      "quantity": 3,
+      "sourceRow": 63
+    },
+    {
+      "name": "Smart Berry Dock - C301i",
+      "stockGroup": "Docks",
+      "quantity": 3,
+      "sourceRow": 64
+    },
+    {
+      "name": "Smart Berry Dock - C300i",
+      "stockGroup": "Docks",
+      "quantity": 8,
+      "sourceRow": 65
+    },
+    {
+      "name": "Soloffer 67W - TC-67",
+      "stockGroup": "Docks",
+      "quantity": 3,
+      "sourceRow": 66
+    },
+    {
+      "name": "Hitage Travel Charger - Ui-301",
+      "stockGroup": "Docks",
+      "quantity": 16,
+      "sourceRow": 67
+    },
+    {
+      "name": "65W GaN Charger - KEKE-938",
+      "stockGroup": "Docks",
+      "quantity": 25,
+      "sourceRow": 68
+    },
+    {
+      "name": "E-Strong Dock - ES-B81",
+      "stockGroup": "Docks",
+      "quantity": 2,
+      "sourceRow": 69
+    },
+    {
+      "name": "35W Apple Full Charger",
+      "stockGroup": "Docks",
+      "quantity": 11,
+      "sourceRow": 70
+    },
+    {
+      "name": "5W Charger",
+      "stockGroup": "Docks",
+      "quantity": 15,
+      "sourceRow": 71
+    },
+    {
+      "name": "Kia 3.1A - K-C002",
+      "stockGroup": "Docks",
+      "quantity": 1,
+      "sourceRow": 72
+    },
+    {
+      "name": "Kia 3.1A - K-C003",
+      "stockGroup": "Docks",
+      "quantity": 7,
+      "sourceRow": 73
+    },
+    {
+      "name": "Zarin 20W - AZ-300",
+      "stockGroup": "Docks",
+      "quantity": 5,
+      "sourceRow": 74
+    },
+    {
+      "name": "Blue Spectrum 3.1A - TC-2021",
+      "stockGroup": "Docks",
+      "quantity": 8,
+      "sourceRow": 75
+    },
+    {
+      "name": "5 USB Quick Charger - A501-2",
+      "stockGroup": "Docks",
+      "quantity": 7,
+      "sourceRow": 76
+    },
+    {
+      "name": "Hitage Smart Charger - Ui-678",
+      "stockGroup": "Docks",
+      "quantity": 4,
+      "sourceRow": 77
+    },
+    {
+      "name": "Techno Charger",
+      "stockGroup": "Docks",
+      "quantity": 1,
+      "sourceRow": 78
+    },
+    {
+      "name": "Wireless Fast Charger",
+      "stockGroup": "Docks",
+      "quantity": 24,
+      "sourceRow": 80
+    },
+    {
+      "name": "Blberri Car Charger - BLB-611",
+      "stockGroup": "Car Chargers",
+      "quantity": 20,
+      "sourceRow": 82
+    },
+    {
+      "name": "Original 38W Car Charger - T-A60C",
+      "stockGroup": "Car Chargers",
+      "quantity": 7,
+      "sourceRow": 83
+    },
+    {
+      "name": "55w Quick Car Charger",
+      "stockGroup": "Car Chargers",
+      "quantity": 2,
+      "sourceRow": 84
+    },
+    {
+      "name": "Smart Berry Car Charger - C-603",
+      "stockGroup": "Car Chargers",
+      "quantity": 1,
+      "sourceRow": 85
+    },
+    {
+      "name": "Hitage 20W - C-549",
+      "stockGroup": "Car Chargers",
+      "quantity": 1,
+      "sourceRow": 86
+    },
+    {
+      "name": "Kia 3 in 1 Car Charger - K-C17",
+      "stockGroup": "Car Chargers",
+      "quantity": 16,
+      "sourceRow": 87
+    },
+    {
+      "name": "Holding Fan",
+      "stockGroup": "Fans",
+      "quantity": 54,
+      "sourceRow": 89
+    },
+    {
+      "name": "Hitage Edge",
+      "stockGroup": "B/T Speakers",
+      "quantity": 4,
+      "sourceRow": 91
+    },
+    {
+      "name": "Hitage Sigma",
+      "stockGroup": "B/T Speakers",
+      "quantity": 4,
+      "sourceRow": 92
+    },
+    {
+      "name": "Hitage Beatz",
+      "stockGroup": "B/T Speakers",
+      "quantity": 3,
+      "sourceRow": 93
+    },
+    {
+      "name": "JBL Flip 6",
+      "stockGroup": "B/T Speakers",
+      "quantity": 3,
+      "sourceRow": 94
+    },
+    {
+      "name": "Hitage Emerald",
+      "stockGroup": "Neckbands",
+      "quantity": 3,
+      "sourceRow": 96
+    },
+    {
+      "name": "Oale I Rock 05",
+      "stockGroup": "Neckbands",
+      "quantity": 4,
+      "sourceRow": 97
+    },
+    {
+      "name": "JBL Tune - 310C",
+      "stockGroup": "Handsfree",
+      "quantity": 13,
+      "sourceRow": 99
+    },
+    {
+      "name": "Apple Original",
+      "stockGroup": "Handsfree",
+      "quantity": 4,
+      "sourceRow": 100
+    },
+    {
+      "name": "Apple A+",
+      "stockGroup": "Handsfree",
+      "quantity": 5,
+      "sourceRow": 101
+    },
+    {
+      "name": "Aspor - A215",
+      "stockGroup": "Handsfree",
+      "quantity": 2,
+      "sourceRow": 102
+    },
+    {
+      "name": "Aspor - A202",
+      "stockGroup": "Handsfree",
+      "quantity": 10,
+      "sourceRow": 103
+    },
+    {
+      "name": "Aspor - EA-21",
+      "stockGroup": "Handsfree",
+      "quantity": 2,
+      "sourceRow": 104
+    },
+    {
+      "name": "Bass Earphones - L29",
+      "stockGroup": "Handsfree",
+      "quantity": 8,
+      "sourceRow": 105
+    },
+    {
+      "name": "Wisme 5+1 - X-50",
+      "stockGroup": "Watches",
+      "quantity": 2,
+      "sourceRow": 107
+    },
+    {
+      "name": "Keowear 7+1",
+      "stockGroup": "Watches",
+      "quantity": 2,
+      "sourceRow": 108
+    },
+    {
+      "name": "Ae5 Ultra2",
+      "stockGroup": "Watches",
+      "quantity": 4,
+      "sourceRow": 109
+    },
+    {
+      "name": "Wisme Ultra 2",
+      "stockGroup": "Watches",
+      "quantity": 1,
+      "sourceRow": 110
+    },
+    {
+      "name": "Lisa & Grey 20000 Mah - P02",
+      "stockGroup": "Power Banks",
+      "quantity": 2,
+      "sourceRow": 112
+    },
+    {
+      "name": "Lisa & Grey 20000 Mah - PB003",
+      "stockGroup": "Power Banks",
+      "quantity": 5,
+      "sourceRow": 113
+    },
+    {
+      "name": "Lisa & Grey 20000 Mah - PB-503L",
+      "stockGroup": "Power Banks",
+      "quantity": 3,
+      "sourceRow": 114
+    },
+    {
+      "name": "Veger 25000 Mah",
+      "stockGroup": "Power Banks",
+      "quantity": 4,
+      "sourceRow": 115
+    },
+    {
+      "name": "Kia Headset - KL-45",
+      "stockGroup": "Headsets",
+      "quantity": 1,
+      "sourceRow": 117
+    },
+    {
+      "name": "Gerlax OTG",
+      "stockGroup": "OTG",
+      "quantity": 3,
+      "sourceRow": 119
+    },
+    {
+      "name": "Back Cover - 7 & 8 - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 1,
+      "sourceRow": 123
+    },
+    {
+      "name": "Back Cover - 7 & 8 - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 17,
+      "sourceRow": 123
+    },
+    {
+      "name": "Back Cover - 7 Plus - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 13,
+      "sourceRow": 124
+    },
+    {
+      "name": "Back Cover - 7 Plus - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 5,
+      "sourceRow": 124
+    },
+    {
+      "name": "Back Cover - X - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 4,
+      "sourceRow": 125
+    },
+    {
+      "name": "Back Cover - X - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 13,
+      "sourceRow": 125
+    },
+    {
+      "name": "Back Cover - X - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 6,
+      "sourceRow": 125
+    },
+    {
+      "name": "Back Cover - Xs Max - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 3,
+      "sourceRow": 126
+    },
+    {
+      "name": "Back Cover - 11 - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 12,
+      "sourceRow": 127
+    },
+    {
+      "name": "Back Cover - 11 - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 38,
+      "sourceRow": 127
+    },
+    {
+      "name": "Back Cover - 11 - Leather",
+      "stockGroup": "Back Covers",
+      "quantity": 8,
+      "sourceRow": 127
+    },
+    {
+      "name": "Back Cover - 11 - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 7,
+      "sourceRow": 127
+    },
+    {
+      "name": "Back Cover - 11 Pro - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 22,
+      "sourceRow": 128
+    },
+    {
+      "name": "Back Cover - 11 Pro - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 40,
+      "sourceRow": 128
+    },
+    {
+      "name": "Back Cover - 11 Pro - Leather",
+      "stockGroup": "Back Covers",
+      "quantity": 1,
+      "sourceRow": 128
+    },
+    {
+      "name": "Back Cover - 11 Pro - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 14,
+      "sourceRow": 128
+    },
+    {
+      "name": "Back Cover - 11 Pro Max - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 7,
+      "sourceRow": 129
+    },
+    {
+      "name": "Back Cover - 11 Pro Max - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 27,
+      "sourceRow": 129
+    },
+    {
+      "name": "Back Cover - 11 Pro Max - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 3,
+      "sourceRow": 129
+    },
+    {
+      "name": "Back Cover - 12/12 Pro - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 1,
+      "sourceRow": 130
+    },
+    {
+      "name": "Back Cover - 12/12 Pro - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 27,
+      "sourceRow": 130
+    },
+    {
+      "name": "Back Cover - 12/12 Pro - Beats",
+      "stockGroup": "Back Covers",
+      "quantity": 4,
+      "sourceRow": 130
+    },
+    {
+      "name": "Back Cover - 12/12 Pro - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 9,
+      "sourceRow": 130
+    },
+    {
+      "name": "Back Cover - 12 Pro Max - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 18,
+      "sourceRow": 131
+    },
+    {
+      "name": "Back Cover - 12 Pro Max - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 5,
+      "sourceRow": 131
+    },
+    {
+      "name": "Back Cover - 12 Pro Max - Leather",
+      "stockGroup": "Back Covers",
+      "quantity": 2,
+      "sourceRow": 131
+    },
+    {
+      "name": "Back Cover - 12 Pro Max - Beats",
+      "stockGroup": "Back Covers",
+      "quantity": 5,
+      "sourceRow": 131
+    },
+    {
+      "name": "Back Cover - 12 Pro Max - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 3,
+      "sourceRow": 131
+    },
+    {
+      "name": "Back Cover - 13 - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 26,
+      "sourceRow": 132
+    },
+    {
+      "name": "Back Cover - 13 Pro - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 7,
+      "sourceRow": 133
+    },
+    {
+      "name": "Back Cover - 13 Pro - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 14,
+      "sourceRow": 133
+    },
+    {
+      "name": "Back Cover - 13 Pro - Beats",
+      "stockGroup": "Back Covers",
+      "quantity": 5,
+      "sourceRow": 133
+    },
+    {
+      "name": "Back Cover - 13 Pro - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 9,
+      "sourceRow": 133
+    },
+    {
+      "name": "Back Cover - 13 Pro Max - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 2,
+      "sourceRow": 134
+    },
+    {
+      "name": "Back Cover - 13 Pro Max - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 36,
+      "sourceRow": 134
+    },
+    {
+      "name": "Back Cover - 13 Pro Max - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 3,
+      "sourceRow": 134
+    },
+    {
+      "name": "Back Cover - 14 - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 1,
+      "sourceRow": 135
+    },
+    {
+      "name": "Back Cover - 14 - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 6,
+      "sourceRow": 135
+    },
+    {
+      "name": "Back Cover - 14 - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 12,
+      "sourceRow": 135
+    },
+    {
+      "name": "Back Cover - 14 Pro - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 6,
+      "sourceRow": 136
+    },
+    {
+      "name": "Back Cover - 14 Pro - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 12,
+      "sourceRow": 136
+    },
+    {
+      "name": "Back Cover - 14 Pro - Beats",
+      "stockGroup": "Back Covers",
+      "quantity": 4,
+      "sourceRow": 136
+    },
+    {
+      "name": "Back Cover - 14 Pro - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 12,
+      "sourceRow": 136
+    },
+    {
+      "name": "Back Cover - 14 Pro Max - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 1,
+      "sourceRow": 137
+    },
+    {
+      "name": "Back Cover - 14 Pro Max - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 22,
+      "sourceRow": 137
+    },
+    {
+      "name": "Back Cover - 14 Pro Max - Beats",
+      "stockGroup": "Back Covers",
+      "quantity": 4,
+      "sourceRow": 137
+    },
+    {
+      "name": "Back Cover - 14 Pro Max - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 12,
+      "sourceRow": 137
+    },
+    {
+      "name": "Back Cover - 15 - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 8,
+      "sourceRow": 138
+    },
+    {
+      "name": "Back Cover - 15 - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 17,
+      "sourceRow": 138
+    },
+    {
+      "name": "Back Cover - 15 - Leather",
+      "stockGroup": "Back Covers",
+      "quantity": 3,
+      "sourceRow": 138
+    },
+    {
+      "name": "Back Cover - 15 - Beats",
+      "stockGroup": "Back Covers",
+      "quantity": 4,
+      "sourceRow": 138
+    },
+    {
+      "name": "Back Cover - 15 - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 6,
+      "sourceRow": 138
+    },
+    {
+      "name": "Back Cover - 15 Pro - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 21,
+      "sourceRow": 139
+    },
+    {
+      "name": "Back Cover - 15 Pro - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 17,
+      "sourceRow": 139
+    },
+    {
+      "name": "Back Cover - 15 Pro - Beats",
+      "stockGroup": "Back Covers",
+      "quantity": 5,
+      "sourceRow": 139
+    },
+    {
+      "name": "Back Cover - 15 Pro - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 5,
+      "sourceRow": 139
+    },
+    {
+      "name": "Back Cover - 15 Pro Max - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 10,
+      "sourceRow": 140
+    },
+    {
+      "name": "Back Cover - 15 Pro Max - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 25,
+      "sourceRow": 140
+    },
+    {
+      "name": "Back Cover - 15 Pro Max - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 4,
+      "sourceRow": 140
+    },
+    {
+      "name": "Back Cover - 16 - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 2,
+      "sourceRow": 141
+    },
+    {
+      "name": "Back Cover - 16 - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 8,
+      "sourceRow": 141
+    },
+    {
+      "name": "Back Cover - 16 Pro - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 3,
+      "sourceRow": 142
+    },
+    {
+      "name": "Back Cover - 16 Pro - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 7,
+      "sourceRow": 142
+    },
+    {
+      "name": "Back Cover - 16 Pro - Leather",
+      "stockGroup": "Back Covers",
+      "quantity": 4,
+      "sourceRow": 142
+    },
+    {
+      "name": "Back Cover - 16 Pro - Beats",
+      "stockGroup": "Back Covers",
+      "quantity": 4,
+      "sourceRow": 142
+    },
+    {
+      "name": "Back Cover - 16 Pro - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 5,
+      "sourceRow": 142
+    },
+    {
+      "name": "Back Cover - 16 Pro Max - Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 3,
+      "sourceRow": 143
+    },
+    {
+      "name": "Back Cover - 16 Pro Max - Jelly Silicon",
+      "stockGroup": "Back Covers",
+      "quantity": 7,
+      "sourceRow": 143
+    },
+    {
+      "name": "Back Cover - 16 Pro Max - Beats",
+      "stockGroup": "Back Covers",
+      "quantity": 4,
+      "sourceRow": 143
+    },
+    {
+      "name": "Back Cover - 17 Pro - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 2,
+      "sourceRow": 145
+    },
+    {
+      "name": "Back Cover - 17 Pro Max - Transparent",
+      "stockGroup": "Back Covers",
+      "quantity": 3,
+      "sourceRow": 146
+    }
+  ]
+}

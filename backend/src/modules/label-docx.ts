@@ -77,14 +77,29 @@ export async function labelsDocx(labels: DeviceLabel[]) {
     relationships.push(
       `<Relationship Id="qr${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/qr${i}.png"/>`,
     );
-    const extent = label.compact ? 720000 : 576000;
+    const extent = label.compact ? 432000 : 576000;
     const image = `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${extent}" cy="${extent}"/><wp:docPr id="${i + 1}" name="Device QR"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="QR"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="qr${i}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${extent}" cy="${extent}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+    const section = `<w:sectPr><w:type w:val="nextPage"/><w:pgSz w:w="${label.compact ? 1701 : 2268}" w:h="${label.compact ? 1134 : 2608}"/><w:pgMar w:top="${label.compact ? 85 : 170}" w:right="${label.compact ? 113 : 170}" w:bottom="${label.compact ? 57 : 170}" w:left="${label.compact ? 113 : 170}" w:header="0" w:footer="0"/></w:sectPr>`;
+    const finishSection = () =>
+      body.push(
+        i < labels.length - 1
+          ? `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/>${section}</w:pPr></w:p>`
+          : section,
+      );
+    if (!label.compact)
+      body.push(para("DENCES COMPUTERS & MOBILE", 10, false, false, 120));
     body.push(
-      para("DENCES COMPUTERS & MOBILE", 10, false, i > 0, 120),
-      para(label.name, 15, true, false, 240),
+      para(
+        label.name,
+        label.compact ? 12 : 15,
+        true,
+        false,
+        label.compact ? 0 : 240,
+      ),
     );
     if (label.compact) {
       body.push(image);
+      finishSection();
       continue;
     }
     const details = [
@@ -103,6 +118,7 @@ export async function labelsDocx(labels: DeviceLabel[]) {
       para(`IMEI: ${label.imei || "—"}`, 13, false, false, 0, 120),
     );
     if (label.imei2) body.push(para(`IMEI 2: ${label.imei2}`, 13));
+    finishSection();
   }
   const ns =
     'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
@@ -122,7 +138,7 @@ export async function labelsDocx(labels: DeviceLabel[]) {
   );
   add(
     "word/document.xml",
-    `<?xml version="1.0" encoding="UTF-8"?><w:document ${ns}><w:body>${body.join("")}<w:sectPr><w:pgSz w:w="2268" w:h="2608"/><w:pgMar w:top="170" w:right="170" w:bottom="170" w:left="170" w:header="0" w:footer="0"/></w:sectPr></w:body></w:document>`,
+    `<?xml version="1.0" encoding="UTF-8"?><w:document ${ns}><w:body>${body.join("")}</w:body></w:document>`,
   );
   return archive(files);
 }
