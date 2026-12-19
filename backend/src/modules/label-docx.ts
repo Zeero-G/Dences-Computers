@@ -2,6 +2,14 @@ import { crc32 } from "node:zlib";
 import bwipjs from "bwip-js/node";
 import { BusinessError } from "../lib/policy.ts";
 import type { DeviceLabel } from "./labels.ts";
+import { labelGrade } from "../lib/label-grade.ts";
+import { labelColor } from "../lib/label-color.ts";
+import {
+  phoneLabelBody,
+  phoneLabelBlank,
+  phoneLabelImei,
+  phoneLabelStyles,
+} from "../lib/phone-label-template.ts";
 
 const xml = (value: string) =>
   value
@@ -70,54 +78,79 @@ export async function labelsDocx(labels: DeviceLabel[]) {
       text: label.barcode,
       eclevel: "M",
       scale: 12,
-      padding: 4,
+      // bwip-js renders two pixels per module at scale 1; eight points gives
+      // the same four-module quiet zone as the vector PDF.
+      padding: 8,
       backgroundcolor: "FFFFFF",
     };
     files.push([`word/media/qr${i}.png`, await bwipjs.toBuffer(qrOptions)]);
     relationships.push(
       `<Relationship Id="qr${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/qr${i}.png"/>`,
     );
-    const extent = label.compact ? 432000 : 576000;
+    const extent = label.compact ? 396000 : 540000;
     const image = `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${extent}" cy="${extent}"/><wp:docPr id="${i + 1}" name="Device QR"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="QR"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="qr${i}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${extent}" cy="${extent}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
-    const section = `<w:sectPr><w:type w:val="nextPage"/><w:pgSz w:w="${label.compact ? 1701 : 2268}" w:h="${label.compact ? 1134 : 2608}"/><w:pgMar w:top="${label.compact ? 85 : 170}" w:right="${label.compact ? 113 : 170}" w:bottom="${label.compact ? 57 : 170}" w:left="${label.compact ? 113 : 170}" w:header="0" w:footer="0"/></w:sectPr>`;
+    const section = `<w:sectPr><w:type w:val="nextPage"/><w:pgSz w:w="${label.compact ? 1701 : 2268}" w:h="${label.compact ? 1134 : 2551}"/><w:pgMar w:top="${label.compact ? 57 : 0}" w:right="${label.compact ? 113 : 115}" w:bottom="${label.compact ? 28 : 0}" w:left="${label.compact ? 113 : 115}" w:header="0" w:footer="0"/></w:sectPr>`;
     const finishSection = () =>
       body.push(
         i < labels.length - 1
           ? `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/>${section}</w:pPr></w:p>`
           : section,
       );
-    if (!label.compact)
-      body.push(para("DENCES COMPUTERS & MOBILE", 10, false, false, 120));
-    body.push(
-      para(
-        label.name,
-        label.compact ? 12 : 15,
-        true,
-        false,
-        label.compact ? 0 : 240,
-      ),
-    );
     if (label.compact) {
-      body.push(image);
+      const compactImage = image
+        .replace(
+          /<wp:inline[^>]*>/,
+          '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>342000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>223200</wp:posOffset></wp:positionV>',
+        )
+        .replace("<wp:docPr", "<wp:wrapNone/><wp:docPr")
+        .replace("</wp:inline>", "</wp:anchor>");
+      body.push(
+        `<w:tbl><w:tblPr><w:tblW w:w="1475" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="1475"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="280" w:hRule="exact"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="1475" w:type="dxa"/><w:tcMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar></w:tcPr>${para(label.name, 12, true)}</w:tc></w:tr></w:tbl>`,
+        compactImage.replace(
+          '<w:spacing w:before="0" w:after="0"/>',
+          '<w:spacing w:before="0" w:after="0" w:line="652" w:lineRule="exact"/>',
+        ),
+        para(`SYS : ${label.barcode}`, 10, true).replace(
+          'w:line="120"',
+          'w:line="110"',
+        ),
+      );
       finishSection();
       continue;
     }
-    const details = [
-      `Storage: ${label.storage || "—"}`,
-      `OS: ${label.osVersion || "Unknown"}`,
-      `Condition: ${label.condition}`,
-      `Colour: ${label.color || "—"}`,
-      `Battery: ${label.batteryHealth == null ? "Unknown" : label.batteryHealth + "%"}`,
-    ]
-      .map((s) => para(s, 12))
-      .join("");
-    const cell = (content: string, width: number) =>
-      `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/><w:tcMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar></w:tcPr>${content}</w:tc>`;
+    // Retain the owner's paragraphs, Calibri sizes and inherited line spacing.
+    // Position the single inventory QR slightly higher to clear the IMEI rows.
+    const inline = image.match(/<wp:inline[\s\S]*<\/wp:inline>/)![0];
+    const anchored = inline
+      .replace(
+        /<wp:inline[^>]*>/,
+        '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>828000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>460800</wp:posOffset></wp:positionV>',
+      )
+      .replace("<wp:docPr", "<wp:wrapNone/><wp:docPr")
+      .replace("</wp:inline>", "</wp:anchor>");
+    const imei = (text: string) =>
+      phoneLabelImei.replace("{{TEXT}}", xml(text));
+    const values: Record<string, string> = {
+      NAME: xml(label.name),
+      STORAGE: xml(label.storage || "—"),
+      CONDITION: xml(labelGrade(label.condition)),
+      COLOUR: xml(labelColor(label.color)),
+      BATTERY: xml(
+        label.batteryHealth == null ? "Unknown" : `${label.batteryHealth}%`,
+      ),
+      BARCODE: xml(label.barcode),
+      QR: `<w:r><w:drawing>${anchored}</w:drawing></w:r>`,
+      IMEIS:
+        (label.imei2 ? "" : phoneLabelBlank) +
+        imei(`IMEI : ${label.imei || "—"}`) +
+        (label.imei2 ? imei(`IMEI 2 : ${label.imei2}`) : ""),
+    };
     body.push(
-      `<w:tbl><w:tblPr><w:tblW w:w="1928" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="992"/><w:gridCol w:w="936"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(details, 992)}${cell(image, 936)}</w:tr></w:tbl>`,
-      para(`IMEI: ${label.imei || "—"}`, 13, false, false, 0, 120),
+      phoneLabelBody.replace(
+        /\{\{([A-Z]+)\}\}/g,
+        (_, key: string) => values[key],
+      ),
     );
-    if (label.imei2) body.push(para(`IMEI 2: ${label.imei2}`, 13));
     finishSection();
   }
   const ns =
@@ -126,7 +159,7 @@ export async function labelsDocx(labels: DeviceLabel[]) {
     files.push([path, Buffer.from(text)]);
   add(
     "[Content_Types].xml",
-    '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
   );
   add(
     "_rels/.rels",
@@ -134,11 +167,12 @@ export async function labelsDocx(labels: DeviceLabel[]) {
   );
   add(
     "word/_rels/document.xml.rels",
-    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationships.join("")}</Relationships>`,
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationships.join("")}<Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
   );
   add(
     "word/document.xml",
     `<?xml version="1.0" encoding="UTF-8"?><w:document ${ns}><w:body>${body.join("")}</w:body></w:document>`,
   );
+  add("word/styles.xml", phoneLabelStyles);
   return archive(files);
 }

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib";
 import { getSale } from "./business.ts";
 import type { Actor } from "../lib/policy.ts";
-import { DEFAULT_MOBILE_TERMS } from "../lib/billing-copy.ts";
+import { DEFAULT_MOBILE_TERMS, splitBillTerms } from "../lib/billing-copy.ts";
 export async function billPdf(actor: Actor, id: string) {
   const bill = await getSale(actor, id);
   const shop = bill.shopSnapshot as {
@@ -166,6 +166,9 @@ export async function billPdf(actor: Actor, id: string) {
         ),
       ),
       ...lines(`Warranty: ${line.warranty}`, 230, 8),
+      ...(line.batteryWarranty
+        ? lines(`Battery warranty: ${line.batteryWarranty}`, 230, 8)
+        : []),
     ];
     ensure(Math.min(details.length * 14 + 10, 650));
     text(String(line.quantity), 295, y, 8);
@@ -247,9 +250,11 @@ export async function billPdf(actor: Actor, id: string) {
   if (pdf.getPageCount() % 2 === 0) pdf.addPage([595.276, 841.89]);
   newPage();
   ensure(50);
-  text("Terms and conditions", 42, y, 11, true);
+  text("Terms & Conditions", 42, y, 11, true);
   y -= 18;
-  paragraph(bill.termsSnapshot || DEFAULT_MOBILE_TERMS, 511, 8);
+  const terms = splitBillTerms(bill.termsSnapshot || DEFAULT_MOBILE_TERMS);
+  if (terms.introduction) paragraph(terms.introduction, 511, 8);
+  for (const clause of terms.clauses) paragraph(`* ${clause}`, 511, 8);
   ensure(100);
   y = Math.min(y - 60, 105);
   page.drawLine({ start: { x: 42, y }, end: { x: 235, y }, thickness: 0.5 });

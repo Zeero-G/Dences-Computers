@@ -243,6 +243,16 @@ export async function correctBill(
         throw new BusinessError("Invalid original bill line");
       if (row.originalId) seen.add(row.originalId);
       if (old?.barcode === row.barcode) {
+        if (
+          row.batteryWarranty &&
+          (
+            await tx.product.findUnique({
+              where: { id: old.productId },
+              select: { category: true },
+            })
+          )?.category !== "Phones"
+        )
+          throw new BusinessError("Battery warranty applies to phones only");
         const { allocations, saleId: _sale, ...snapshot } = old;
         lines.push({
           ...snapshot,
@@ -251,6 +261,7 @@ export async function correctBill(
           quantity: row.quantity,
           unitPrice: row.unitPrice,
           warranty: row.warranty,
+          batteryWarranty: row.batteryWarranty ?? old.batteryWarranty,
         });
         preferred.set(old.id, allocations);
         continue;
@@ -264,6 +275,8 @@ export async function correctBill(
         (await tx.product.findUnique({ where: { barcode: row.barcode } }));
       if (!product || product.shopId !== before.shopId || product.deletedAt)
         throw new BusinessError("Select an active item in this shop");
+      if (row.batteryWarranty && product.category !== "Phones")
+        throw new BusinessError("Battery warranty applies to phones only");
       if (product.serialized && !unit)
         throw new BusinessError("Select the individual device");
       if (unit && (row.quantity !== 1 || (unit.sold && unit.saleId !== saleId)))
@@ -289,6 +302,7 @@ export async function correctBill(
         catalogPrice: unit?.sellingPrice ?? product.sellingPrice,
         condition: product.condition,
         warranty: row.warranty,
+        batteryWarranty: row.batteryWarranty ?? "",
         unitIds: unit ? [unit.id] : [],
         identifiers: unit
           ? [
@@ -420,7 +434,11 @@ export async function correctBill(
       for (const line of lines)
         await tx.saleLine.update({
           where: { id: line.id as string },
-          data: { unitPrice: line.unitPrice, warranty: line.warranty },
+          data: {
+            unitPrice: line.unitPrice,
+            warranty: line.warranty,
+            batteryWarranty: line.batteryWarranty,
+          },
         });
     }
     await tx.sale.update({

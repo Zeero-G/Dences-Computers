@@ -1,4 +1,5 @@
 "use client";
+import { labelColor } from "../../../backend/src/lib/label-color";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Download, Printer } from "lucide-react";
@@ -38,7 +39,8 @@ export function LabelDocument({
   const [category, setCategory] = useState("");
   const [group, setGroup] = useState("");
   const [groups, setGroups] = useState<string[]>([]);
-  const [copies, setCopies] = useState(1);
+  const [copies, setCopies] = useState("1");
+  const validCopies = /^[1-9]\d{0,2}$/.test(copies) && Number(copies) <= 500;
   useEffect(() => {
     if (shop)
       staffApi(`inventory?shop=${encodeURIComponent(shop)}`)
@@ -86,6 +88,10 @@ export function LabelDocument({
     );
   }
   async function download(openForPrint = false, word = false) {
+    if (!validCopies) {
+      setError("Enter between 1 and 500 copies");
+      return;
+    }
     if (!allowReprint()) return;
     const printTab = openForPrint ? window.open("about:blank", "_blank") : null;
     if (openForPrint && !printTab) {
@@ -125,7 +131,7 @@ export function LabelDocument({
         <Link href="/staff">Back to workspace</Link>
         <button
           className="button primary"
-          disabled={!batch?.labels.length || downloading}
+          disabled={!batch?.labels.length || downloading || !validCopies}
           onClick={() => void download(true)}
         >
           <Printer size={17} />
@@ -133,7 +139,7 @@ export function LabelDocument({
         </button>
         <button
           className="button secondary"
-          disabled={!batch?.labels.length || downloading}
+          disabled={!batch?.labels.length || downloading || !validCopies}
           onClick={() => void download()}
         >
           <Download size={17} />
@@ -141,7 +147,7 @@ export function LabelDocument({
         </button>
         <button
           className="button secondary"
-          disabled={!batch?.labels.length || downloading}
+          disabled={!batch?.labels.length || downloading || !validCopies}
           onClick={() => void download(false, true)}
         >
           Download Word labels
@@ -205,7 +211,7 @@ export function LabelDocument({
               max={500}
               value={copies}
               disabled={downloading}
-              onChange={(e) => setCopies(Number(e.target.value))}
+              onChange={(e) => setCopies(e.target.value)}
             />
           </label>
         </div>
@@ -240,10 +246,10 @@ export function LabelDocument({
         </button>
         {markedMessage && <p role="status">{markedMessage}</p>}
         <p>
-          Accessories: 30 × 20 mm, name and QR only. Phones and laptops: 40 × 46
-          mm. One sticker per PDF page. Choose one category for a single paper
-          size. Select the same paper size in your label printer and print at
-          100% / actual size, with no margins or headers and footers. Mark
+          Accessories: 30 × 20 mm, name, QR and SYS number. Phones and laptops:
+          40 × 45 mm. One sticker per PDF page. Choose one category for a single
+          paper size. Select the same paper size in your label printer and print
+          at 100% / actual size, with no margins or headers and footers. Mark
           successful prints afterwards; downloading or cancelling does not mark
           them.
         </p>
@@ -289,27 +295,30 @@ export function LabelDocument({
               {!label.compact && <strong>DENCES COMPUTERS &amp; MOBILE</strong>}
               <h2>{label.name}</h2>
               {label.compact ? (
-                <img
-                  src={`/api/business/qrs/${encodeURIComponent(label.barcode)}`}
-                  width={84}
-                  height={84}
-                  alt="Product QR"
-                />
+                <>
+                  <img
+                    src={`/api/business/qrs/${encodeURIComponent(label.barcode)}`}
+                    width={42}
+                    height={42}
+                    alt="Product QR"
+                  />
+                  <p className="accessory-sys">SYS : {label.barcode}</p>
+                </>
               ) : (
                 <>
                   <div className="qr-roll-body">
                     <dl>
                       {[
-                        ["Storage", label.storage || "—"],
-                        ["OS", label.osVersion || "Unknown"],
-                        ["Condition", label.condition],
-                        ["Colour", label.color || "—"],
+                        ["STORAGE", label.storage || "—"],
+                        ["CON", label.condition],
+                        ["COLOUR", labelColor(label.color)],
                         [
-                          "Battery",
+                          "BATTRY",
                           label.batteryHealth == null
                             ? "Unknown"
                             : `${label.batteryHealth}%`,
                         ],
+                        ["SYS", label.barcode],
                       ].map(([name, value]) => (
                         <div key={name}>
                           <dt>{name}</dt>
@@ -319,13 +328,17 @@ export function LabelDocument({
                     </dl>
                     <img
                       src={`/api/business/qrs/${encodeURIComponent(label.barcode)}`}
-                      width={68}
-                      height={68}
+                      width={57}
+                      height={57}
                       alt="Device QR"
                     />
                   </div>
-                  <p>IMEI: {label.imei || "—"}</p>
-                  {label.imei2 && <p>IMEI 2: {label.imei2}</p>}
+                  <div
+                    className={`qr-roll-imeis ${label.imei2 ? "has-second-imei" : ""}`}
+                  >
+                    <p>IMEI : {label.imei || "—"}</p>
+                    {label.imei2 && <p>IMEI 2 : {label.imei2}</p>}
+                  </div>
                 </>
               )}
             </article>

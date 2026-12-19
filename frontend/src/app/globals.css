@@ -2979,6 +2979,33 @@ body:has(.label-page) {
 .staff-field > span {
   color: #444;
 }
+.staff-field > label {
+  color: #444;
+}
+.password-control {
+  position: relative;
+}
+.staff-field .password-control input {
+  padding-right: 48px;
+}
+.password-visibility {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #626262;
+  cursor: pointer;
+}
+.password-visibility:hover {
+  color: #1a1a1a;
+  background: #f5f5f5;
+}
 .staff-field input,
 .staff-field select,
 .staff-field textarea,
@@ -3310,6 +3337,9 @@ body:has(.label-page) {
 .staff-editor h2 {
   font-size: 21px;
   margin: 0;
+}
+.receive-stock-editor {
+  scroll-margin-top: 24px;
 }
 .staff-editor > .button {
   justify-self: start;
@@ -4224,10 +4254,88 @@ body:has(.label-page) {
   line-height: 1.25;
   white-space: nowrap;
 }
+@font-face {
+  font-family: "Dences Label Calibri";
+  src: url("/fonts/label-calibri-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+.qr-roll-label.roll-phone {
+  position: relative;
+  height: 45mm;
+  padding: 0;
+  font-family: "Dences Label Calibri", Calibri, sans-serif;
+}
+.roll-phone > strong {
+  position: absolute;
+  left: 3.72mm;
+  top: 3.79mm;
+  font-size: 7pt;
+  line-height: 7pt;
+}
+.roll-phone h2 {
+  position: absolute;
+  top: 10.28mm;
+  left: 2.06mm;
+  width: 35.88mm;
+  height: 8pt;
+  margin: 0;
+  font: inherit;
+  font-size: 7pt;
+  line-height: 7pt;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.roll-phone .qr-roll-body {
+  display: contents;
+}
+.roll-phone .qr-roll-body dl {
+  position: absolute;
+  left: 2.06mm;
+  top: 16.7mm;
+  width: 35.88mm;
+  font-size: 6pt;
+  line-height: 7.9pt;
+}
+.roll-phone .qr-roll-body dl > div {
+  gap: 0.5mm;
+  margin: 0;
+  height: 7.9pt;
+}
+.roll-phone .qr-roll-body dl > div:not(:last-child) {
+  max-width: 20mm;
+}
+.roll-phone .qr-roll-body dt::after {
+  content: " :";
+}
+.roll-phone .qr-roll-body img {
+  position: absolute;
+  left: 23mm;
+  top: 12.8mm;
+  width: 15mm;
+  height: 15mm;
+}
+.qr-roll-imeis {
+  position: absolute;
+  top: 39.53mm;
+  left: 2.06mm;
+  width: 35.88mm;
+  font-size: 7pt;
+  line-height: 9.2pt;
+  white-space: nowrap;
+}
+.qr-roll-imeis.has-second-imei {
+  top: 36.74mm;
+}
+.qr-roll-imeis p {
+  margin: 0;
+  font: inherit;
+}
 .roll-accessory {
   width: 30mm;
   height: 20mm;
-  padding: 1.5mm 2mm;
+  padding: 1mm 2mm 0.5mm;
   text-align: center;
 }
 .roll-accessory h2 {
@@ -4237,12 +4345,17 @@ body:has(.label-page) {
 }
 .roll-accessory > img {
   display: block;
-  width: 12mm;
-  height: 12mm;
+  width: 11mm;
+  height: 11mm;
   margin: 0 auto;
 }
+.roll-accessory > p.accessory-sys {
+  margin: 0.3mm 0 0;
+  font-size: 5pt;
+  line-height: 5.5pt;
+}
 @page device-stickers {
-  size: 40mm 46mm;
+  size: 40mm 45mm;
   margin: 0;
 }
 @media print {

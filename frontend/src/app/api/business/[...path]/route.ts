@@ -341,6 +341,8 @@ async function handle(
         await limitedBody(request, route === "stock" ? 512 * 1024 : 65536)
       ).toString(),
     );
+    if (method === "DELETE" && path[0] === "staff" && path.length === 2)
+      return reply(await business.deleteStaff(user, path[1], input));
     if (method === "POST") {
       if (route === "maintenance/clear-business-data")
         return reply(await business.clearBusinessData(user, input));

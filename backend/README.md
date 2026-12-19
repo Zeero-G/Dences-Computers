@@ -4,7 +4,19 @@ Backend modules run through Next.js route handlers in `frontend/src/app/api/`. T
 
 Use Node 24. Root `npm run setup` installs both lockfiles and generates the ORM client. Schema: `prisma/schema.prisma`; reviewed SQL: `prisma/migrations/`; server modules: `src/modules/`.
 
+`npm run test:backend` runs test files sequentially against the required separate
+`_test` database so unrelated fixtures do not contend during serializable writes.
+The explicit concurrent-sale, allocation and correction tests still run their
+parallel transactions. Build first for the real HTTP server suite.
+
 ## Configuration and migrations
+
+The battery-warranty migration adds `SaleLine.batteryWarranty` with an empty legacy
+default and applies the owner's supplied terms to future invoices in existing shops.
+It records prior shop terms in System activity and leaves issued `termsSnapshot`
+values unchanged. Battery coverage is optional, phone-only billing metadata,
+separate from general warranty; corrections preserve it when older clients omit
+the field. Both warranties appear on HTML/PDF receipts and revision snapshots.
 
 Set `DATABASE_URL` to an existing PostgreSQL database. `npm run db:migrate` from root executes each versioned SQL file transactionally under a PostgreSQL advisory lock and records its SHA256 in `DencesMigration`. Changed applied migrations fail closed. Do not edit an applied file or mix this runner with `prisma migrate deploy`; add a new SQL migration and update the Prisma schema, then regenerate the client. The initial schema includes nonnegative stock/cost/quantity constraints as well as unique barcodes/device identifiers/operation IDs.
 
@@ -36,4 +48,4 @@ The local-only operator command `node --import ./backend/node_modules/tsx/dist/l
 
 In Inventory, Quick accessory stock entry receives up to 50 selected quantity-tracked accessories through `POST /api/business/quick-stock`. The batch and each stock receipt have retry IDs. Costs, prices, quantity, warranty, movement history, audit and outbox save in one serializable transaction. Workers cannot call it. Item warranties prefill accessory billing and appear in the public catalogue when published.
 
-Sticker batches now include stocked quantity products as well as unsold devices. Filter by `category`, `group`, and `status=unprinted|printed|all`; `copies` repeats each selected label for PDF/Word exports, with a 500-page limit. Print status is per accessory item type, not per physical unit. Receiving more quantity stock resets that type to unprinted. Confirm successful prints manually. Accessory paper is 30 × 20 mm (name + QR), other labels remain 40 × 46 mm; choose a category before printing a roll to avoid mixed paper sizes.
+Sticker batches now include stocked quantity products as well as unsold devices. Filter by `category`, `group`, and `status=unprinted|printed|all`; `copies` repeats each selected label for PDF/Word exports, with a 500-page limit. Print status is per accessory item type, not per physical unit. Receiving more quantity stock resets that type to unprinted. Confirm successful prints manually. Accessory paper is 30 × 20 mm (name + QR + SYS), other labels remain 40 × 45 mm; choose a category before printing a roll to avoid mixed paper sizes.

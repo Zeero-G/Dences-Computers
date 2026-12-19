@@ -3,7 +3,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { BillEditor } from "./bill-editor";
 import { Printer, ArrowLeft } from "lucide-react";
-import { DEFAULT_MOBILE_TERMS } from "../../../backend/src/lib/billing-copy";
+import {
+  DEFAULT_MOBILE_TERMS,
+  splitBillTerms,
+} from "../../../backend/src/lib/billing-copy";
 import { staffApi, cash } from "@/lib/staff-api";
 export type Bill = {
   shopId: string;
@@ -56,6 +59,7 @@ export type Bill = {
     catalogPrice: number;
     condition: string;
     warranty: string;
+    batteryWarranty?: string;
     unitIds?: string[];
     identifiers: {
       batteryHealth?: number | null;
@@ -71,6 +75,7 @@ export type Bill = {
 };
 export function BillDocument({ id }: { id: string }) {
   const [bill, setBill] = useState<Bill | null>(null);
+  const terms = splitBillTerms(bill?.termsSnapshot || DEFAULT_MOBILE_TERMS);
   const [error, setError] = useState("");
   const [method, setMethod] = useState("CASH");
   const [busy, setBusy] = useState(false);
@@ -264,6 +269,9 @@ export function BillDocument({ id }: { id: string }) {
                         </small>
                       ))}
                       <small>Warranty: {l.warranty}</small>
+                      {l.batteryWarranty && (
+                        <small>Battery warranty: {l.batteryWarranty}</small>
+                      )}
                     </td>
                     <td>{l.quantity}</td>
                     <td>{cash(Math.max(l.catalogPrice, l.unitPrice))}</td>
@@ -349,14 +357,12 @@ export function BillDocument({ id }: { id: string }) {
             <h2>Dences Computers &amp; Mobile</h2>
             <p>Invoice {bill.number}</p>
             <section className="bill-terms">
-              <h3>Terms and conditions</h3>
+              <h3>Terms &amp; Conditions</h3>
+              {terms.introduction && <p>{terms.introduction}</p>}
               <ul>
-                {(bill.termsSnapshot || DEFAULT_MOBILE_TERMS)
-                  .split("\n")
-                  .filter(Boolean)
-                  .map((line, i) => (
-                    <li key={i}>{line}</li>
-                  ))}
+                {terms.clauses.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
               </ul>
             </section>
             <div className="bill-signatures">

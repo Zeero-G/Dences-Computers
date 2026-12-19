@@ -5,6 +5,7 @@ out/
 !.env.example
 *.tsbuildinfo
 .DS_Store
+.~lock.*#
 .impeccable/review/
 .taste-skill/inspect/
 test-results/

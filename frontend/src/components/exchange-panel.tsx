@@ -117,6 +117,7 @@ export function ExchangePanel({
             quantity: 1,
             unitPrice: asMinor(price),
             warranty: f.get("warranty"),
+            batteryWarranty: f.get("batteryWarranty") ?? "",
           },
         ],
         exchange: {
@@ -267,6 +268,14 @@ export function ExchangePanel({
                       selected?.p.warranty ||
                       "No warranty"
                     }
+                  />
+                </Field>
+                <Field label="Battery warranty for shop phone">
+                  <input
+                    name="batteryWarranty"
+                    key={`battery-${barcode}`}
+                    maxLength={500}
+                    placeholder="e.g. 3 months or No battery warranty"
                   />
                 </Field>
               </div>

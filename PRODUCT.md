@@ -20,7 +20,7 @@ One business with two separate shop inventories and one catalogue. Receive produ
 
 ## Capabilities and Constraints
 
-Owner/admin create/edit catalogue items, receive costed quantity or serialized stock, generate QR device stickers and view costs/profit. Workers see selling prices and can set an agreed price per bill without changing the catalogue price, bill and record verified payments, but cannot edit inventory or see acquisition costs. Model groups combine colour/storage variants into one customer listing; each variant retains separate stock and barcode. Each serialized device records its own colour, storage and import country; product colour/storage remain for quantity stock and legacy defaults. Product creation does not require a selling price. Receiving sets selling prices: individually per serialized device to reflect battery health/condition, or per item for quantity stock. Billing selects the exact device and uses its saved price; staff stock views show price ranges. Existing device prices are preserved. Owner inventory shows a flat stock overview with colour/storage variants, visible available counts, stock filters and expandable individual device details. Each serialized device stores its own purchase cost, A/AB/B condition grade, received/sold dates, actual OS version, optional battery health and IMEIs; phones require IMEI without a separate serial. Warranty is selected and snapshotted only at sale, with configurable new-phone/accessory suggestions. Search includes device identifiers. Workspace section and shop are kept in the URL so refresh and browser navigation retain the current view. APIs enforce roles and shop scope. Phone listings show price, storage, colour and product warranty; device OS/battery/identifiers remain staff-only.
+Owner/admin create/edit catalogue items, receive costed quantity or serialized stock, generate QR device stickers and view costs/profit. Workers see selling prices and can set an agreed price per bill without changing the catalogue price, bill and record verified payments, but cannot edit inventory or see acquisition costs. Model groups combine colour/storage variants into one customer listing; each variant retains separate stock and barcode. Each serialized device records its own colour, storage and import country; product colour/storage remain for quantity stock and legacy defaults. Product creation does not require a selling price. Receiving sets selling prices: individually per serialized device to reflect battery health/condition, or per item for quantity stock. Billing selects the exact device and uses its saved price; staff stock views show price ranges. Existing device prices are preserved. Owner inventory shows a flat stock overview with colour/storage variants, visible available counts, stock filters and expandable individual device details. Each serialized device stores its own purchase cost, AA/A/AB/B condition grade, received/sold dates, actual OS version, optional battery health and IMEIs; phones require IMEI without a separate serial. Warranty is selected and snapshotted only at sale, with configurable new-phone/accessory suggestions. Search includes device identifiers. Workspace section and shop are kept in the URL so refresh and browser navigation retain the current view. APIs enforce roles and shop scope. Phone listings show price, storage, colour and product warranty; device OS/battery/identifiers remain staff-only.
 
 Customer requests submit to the backend with server-selected prices; optional receipt evidence is private and subject to review. No gateway. Full payment is required before releasing goods. Unpaid invoices do not reserve or deduct stock. Sample catalogue records are removed; only published database products appear.
 
@@ -46,6 +46,21 @@ Exchange history is searchable by bill/customer/model/identifier and filtered by
 
 ## Product Principles
 
+Fresh admin sign-in opens the mobile shop when it is available; an existing session
+also defaults there when the URL has no valid shop. Explicit selections persist
+through refresh/navigation after login. Only admins can delete
+other login accounts, with confirmation; sessions/credentials are revoked and issued
+invoices, salary records and audit history are retained. Self-deletion is blocked.
+Password visibility controls are available on login, account creation and password
+change forms. Quantity/amount entry permits temporary blank drafts without requiring
+Select All, with normal validation before saving.
+
+Phone bill lines can record a separate battery warranty alongside the general
+warranty, including outgoing phones in exchanges. Both are saved on the receipt
+and retained in correction revisions; missing battery coverage stays blank. The
+owner-supplied December invoice terms apply to new bills in existing shops without
+rewriting issued receipt terms.
+
 Separate physical shops' stock. Save money and stock atomically. Keep receipt numbers and original issued snapshots stable. Owner/admin corrections retain immutable bill revisions and before/after System activity records. Verified paid-stock allocations support transactional device/quantity corrections; changed paid totals require human payment/refund verification. Expenses and salary payments can be corrected with a reason and stale-version checks. Make unpaid/verified/fulfilled states explicit. Do not send hidden costs to unauthorized users. Protect private evidence. No operational decisions from browser-only state.
 
 ## Open Decisions
@@ -58,4 +73,4 @@ frontend/ owns web routes/UI. backend/ owns services, schema, SQL migrations and
 
 Accessory opening-stock workflow imports names/model differences and accessory groups from the owner's `data/Stock.xlsx`. Spreadsheet quantities remain editable suggestions in product specs; importing names does not receive inventory or invent prices/costs. Owner/admin can receive up to 50 selected accessory rows atomically with cost, selling price, warranty and quantity. Receiving quantity stock saves the item warranty and marks its item-type sticker as needing print again. Existing full product creation remains available.
 
-Sticker selection includes category, accessory group, Not printed / Already printed / All, and a copies-per-item setting (500 stickers maximum per download). Quantity accessories appear once per item type with a shared scanning QR; copies repeat that QR. Accessory labels are 30 × 20 mm with only the full item name and QR; phone/laptop labels retain 40 × 46 mm details. Successful printing must be confirmed manually; download alone never marks labels printed. Physical small-label printer/scanner validation is still required.
+Sticker selection includes category, accessory group, Not printed / Already printed / All, and a copies-per-item setting (500 stickers maximum per download). Quantity accessories appear once per item type with a shared scanning QR; copies repeat that QR. Accessory labels are 30 × 20 mm with the full item name, QR and SYS number; phone/laptop labels retain 40 × 45 mm details. Successful printing must be confirmed manually; download alone never marks labels printed. Physical small-label printer/scanner validation is still required.

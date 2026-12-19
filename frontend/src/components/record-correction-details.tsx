@@ -23,6 +23,7 @@ type Snapshot = {
     quantity: number;
     unitPrice: number;
     warranty: string;
+    batteryWarranty?: string;
     identifiers?: { imei?: string; serial?: string }[];
   }[];
 };
@@ -75,6 +76,9 @@ function Record({ value }: { value: Snapshot }) {
               <span>
                 {line.quantity} × {cash(line.unitPrice)} · {line.warranty}
               </span>
+              {line.batteryWarranty && (
+                <small>Battery warranty: {line.batteryWarranty}</small>
+              )}
               {line.identifiers?.map((unit, index) => (
                 <small key={index}>
                   {unit.imei

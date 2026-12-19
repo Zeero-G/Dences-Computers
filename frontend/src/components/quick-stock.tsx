@@ -2,6 +2,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { asMinor, staffApi, type Item } from "@/lib/staff-api";
 import { operationId } from "@/lib/operation-id";
+import { MoneyInput } from "./money-input";
 type Draft = {
   selected: boolean;
   cost: string;
@@ -181,29 +182,36 @@ export function QuickStock({
                       {(["cost", "price", "warranty", "quantity"] as const).map(
                         (key) => (
                           <td key={key}>
-                            <input
-                              aria-label={`${p.name} ${key}`}
-                              type={key === "warranty" ? "text" : "number"}
-                              min={
-                                key === "quantity"
-                                  ? 1
-                                  : key === "price"
-                                    ? 0.01
-                                    : 0
-                              }
-                              max={key === "quantity" ? 10000 : undefined}
-                              maxLength={key === "warranty" ? 500 : undefined}
-                              step={key === "quantity" ? 1 : "0.01"}
-                              placeholder={
-                                key === "warranty" ? "e.g. No warranty" : ""
-                              }
-                              value={d[key]}
-                              required={d.selected}
-                              disabled={busy}
-                              onChange={(e) =>
-                                update(p, { [key]: e.target.value })
-                              }
-                            />
+                            {key === "cost" || key === "price" ? (
+                              <MoneyInput
+                                aria-label={`${p.name} ${key}`}
+                                min={key === "price" ? 0.01 : 0}
+                                value={d[key]}
+                                required={d.selected}
+                                disabled={busy}
+                                onValueChange={(value) =>
+                                  update(p, { [key]: value })
+                                }
+                              />
+                            ) : (
+                              <input
+                                aria-label={`${p.name} ${key}`}
+                                type={key === "warranty" ? "text" : "number"}
+                                min={key === "quantity" ? 1 : undefined}
+                                max={key === "quantity" ? 10000 : undefined}
+                                maxLength={key === "warranty" ? 500 : undefined}
+                                step={key === "quantity" ? 1 : undefined}
+                                placeholder={
+                                  key === "warranty" ? "e.g. No warranty" : ""
+                                }
+                                value={d[key]}
+                                required={d.selected}
+                                disabled={busy}
+                                onChange={(e) =>
+                                  update(p, { [key]: e.target.value })
+                                }
+                              />
+                            )}
                           </td>
                         ),
                       )}

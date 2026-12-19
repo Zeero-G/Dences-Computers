@@ -11,7 +11,10 @@ export async function staffApi(path: string, method = "GET", body?: unknown) {
   return data;
 }
 export const asMinor = (value: FormDataEntryValue | null) => {
-  const text = String(value ?? "");
+  const input = String(value ?? "");
+  if (input.includes(",") && !/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(input))
+    throw new Error("Enter a valid LKR amount, such as 100,000.00");
+  const text = input.replaceAll(",", "");
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(text))
     throw new Error(
       "Enter a valid LKR amount, with at most two decimal places",

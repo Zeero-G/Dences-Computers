@@ -1,7 +1,11 @@
 import { normalizeDeviceOs } from "../lib/device-os.ts";
+import { labelGrade } from "../lib/label-grade.ts";
+import { labelColor } from "../lib/label-color.ts";
 import { z } from "zod";
 import { atomic } from "./business.ts";
 import bwipjs from "bwip-js/node";
+import fontkit from "@pdf-lib/fontkit";
+import { labelFont } from "../lib/label-font.ts";
 import {
   PDFDocument,
   StandardFonts,
@@ -33,9 +37,9 @@ function describe(product: Product, unit?: StockUnit) {
     serial: unit?.serial ?? "",
     imei: unit?.imei ?? "",
     imei2: unit?.imei2 ?? "",
-    condition: unit?.grade || product.condition,
+    condition: labelGrade(unit?.grade),
     storage: unit?.storage ?? product.storage,
-    color: unit?.color ?? product.color,
+    color: labelColor(unit?.color ?? product.color),
     osVersion: normalizeDeviceOs(product, unit?.osVersion ?? ""),
     batteryHealth: unit?.batteryHealth ?? null,
     warranty: unit?.warranty ?? product.warranty,
@@ -198,7 +202,7 @@ const qrOptions = (value: string) => ({
   text: value,
   scale: 4,
   eclevel: "M",
-  padding: 4,
+  padding: 8,
   backgroundcolor: "FFFFFF",
 });
 export function qrSvg(value: string) {
@@ -290,8 +294,12 @@ export async function labelsPdf(labels: DeviceLabel[]) {
     throw new BusinessError("Choose between 1 and 500 stickers per download");
   const pdf = await PDFDocument.create();
   pdf.setTitle("Dences device QR stickers");
+  pdf.registerFontkit(fontkit);
+  const templateFont = await pdf.embedFont(Buffer.from(labelFont, "base64"), {
+    subset: true,
+  });
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  // Roll stock: every PDF page is one physical 40 × 46 mm sticker.
+  // Each PDF page is one physical sticker, using its category's paper size.
   for (const label of labels) {
     if (label.compact) {
       const page = pdf.addPage([mm(30), mm(20)]);
@@ -310,43 +318,63 @@ export async function labelsPdf(labels: DeviceLabel[]) {
       visible.forEach((text, i) =>
         fit(page, bold, text, mm(2), mm(17.3 - i * 2.2), mm(26), 6, true),
       );
-      drawVectorQr(page, label.barcode, mm(9), mm(1.3), mm(12));
+      drawVectorQr(page, label.barcode, mm(9.5), mm(2.8), mm(11));
+      fit(page, bold, `SYS : ${label.barcode}`, mm(2), mm(1), mm(26), 5, true);
       continue;
     }
-    const page = pdf.addPage([mm(40), mm(46)]);
-    const x = mm(3),
-      width = mm(34);
-    fit(page, bold, "DENCES COMPUTERS & MOBILE", x, mm(41.8), width, 5.4);
-    const words = printable(label.name).split(/\s+/);
-    const nameLines: string[] = [];
-    let line = "";
-    for (const word of words) {
-      const next = line ? `${line} ${word}` : word;
-      if (bold.widthOfTextAtSize(next, 7.5) > width && line) {
-        nameLines.push(line);
-        line = word;
-      } else line = next;
-    }
-    if (line) nameLines.push(line);
-    nameLines
-      .slice(0, 2)
-      .forEach((name, i) =>
-        fit(page, bold, name, x, mm(38.7 - i * 2.9), width, 7.5, true),
-      );
+    // The owner's Word template is 2268 x 2551 twips (40 x 45 mm).
+    const page = pdf.addPage([2268 / 20, 2551 / 20]);
+    const height = page.getHeight();
+    const x = 5.85,
+      width = page.getWidth() - x * 2;
+    fit(
+      page,
+      templateFont,
+      "DENCES COMPUTERS & MOBILE",
+      10.54,
+      height - 16,
+      page.getWidth() - 16.39,
+      7,
+    );
+    fit(page, templateFont, label.name, x, height - 34.4, width, 7, true);
     const rows = [
-      `Storage: ${label.storage || "-"}`,
-      `OS: ${label.osVersion || "Unknown"}`,
-      `Condition: ${label.condition}`,
-      `Colour: ${label.color || "-"}`,
-      `Battery: ${label.batteryHealth == null ? "Unknown" : label.batteryHealth + "%"}`,
+      `STORAGE : ${label.storage || "-"}`,
+      `CON : ${labelGrade(label.condition)}`,
+      `COLOUR : ${labelColor(label.color)}`,
+      `BATTRY : ${label.batteryHealth == null ? "Unknown" : label.batteryHealth + "%"}`,
+      `SYS : ${label.barcode}`,
     ];
     rows.forEach((value, i) =>
-      fit(page, bold, value, x, mm(31 - i * 3.2), mm(14), 5.5),
+      fit(
+        page,
+        templateFont,
+        value,
+        x,
+        height - (51.85 + i * 7.9),
+        i === 4 ? width : mm(20),
+        6,
+      ),
     );
-    drawVectorQr(page, label.barcode, mm(19), mm(14), mm(18));
-    fit(page, bold, `IMEI: ${label.imei || "-"}`, x, mm(10), width, 6.2);
+    drawVectorQr(page, label.barcode, mm(23), height - mm(12.8 + 15), mm(15));
+    fit(
+      page,
+      templateFont,
+      `IMEI : ${label.imei || "-"}`,
+      x,
+      height - (label.imei2 ? 109.4 : 117.3),
+      width,
+      7,
+    );
     if (label.imei2)
-      fit(page, bold, `IMEI 2: ${label.imei2}`, x, mm(6), width, 6.2);
+      fit(
+        page,
+        templateFont,
+        `IMEI 2 : ${label.imei2}`,
+        x,
+        height - 118.6,
+        width,
+        7,
+      );
   }
   return pdf.save();
 }

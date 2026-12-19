@@ -784,6 +784,8 @@ export async function createSale(actor: Actor, input: unknown) {
           409,
         );
       const unitPrice = l.unitPrice ?? catalogPrice;
+      if (l.batteryWarranty && p.category !== "Phones")
+        throw new BusinessError("Battery warranty applies to phones only");
       lines.push({
         productId: p.id,
         name: [
@@ -798,6 +800,7 @@ export async function createSale(actor: Actor, input: unknown) {
         unitPrice,
         catalogPrice,
         warranty: l.warranty,
+        batteryWarranty: l.batteryWarranty,
         condition: p.condition,
         identifiers: unit
           ? [
@@ -1295,5 +1298,41 @@ export async function createStaff(actor: Actor, input: unknown) {
       shopId: user.shopId,
     });
     return user;
+  });
+}
+
+export async function deleteStaff(
+  actor: Actor,
+  userId: string,
+  input: unknown,
+) {
+  if (actor.role !== "admin")
+    throw new BusinessError("Only admin can delete accounts", 403);
+  if (actor.id === userId)
+    throw new BusinessError("You cannot delete your own account", 403);
+  if (
+    !input ||
+    typeof input !== "object" ||
+    !("confirmation" in input) ||
+    input.confirmation !== "DELETE ACCOUNT"
+  )
+    throw new BusinessError("Confirm account deletion");
+  return atomic(async (tx) => {
+    const target = await tx.user.findUnique({ where: { id: userId } });
+    if (!target) return { ok: true };
+    await tx.employee.updateMany({
+      where: { userId },
+      data: { active: false },
+    });
+    // Auth sessions/accounts cascade; employee salary history is retained with
+    // its original name and a nullable user link. Issued bills retain snapshots.
+    await tx.user.delete({ where: { id: userId } });
+    await event(tx, actor, "STAFF_DELETED", userId, {
+      name: target.name,
+      email: target.email,
+      role: target.role,
+      shopId: target.shopId,
+    });
+    return { ok: true };
   });
 }

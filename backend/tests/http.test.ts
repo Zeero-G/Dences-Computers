@@ -136,6 +136,53 @@ test("real HTTP auth, authorization, catalogue, images, billing and receipt boun
   };
   const adminCookie = await signIn(admin.email),
     workerCookie = await signIn(worker.email);
+  const removable = await createStaff(
+    { id: admin.id, role: "admin", shopId: null },
+    {
+      name: "Removable test owner",
+      email: `remove-${suffix}@example.test`,
+      password,
+      role: "owner",
+      shopId: null,
+    },
+  );
+  const removableCookie = await signIn(removable.email);
+  const confirmation = { confirmation: "DELETE ACCOUNT" };
+  assert.equal(
+    (await call(`staff/${removable.id}`, "DELETE", confirmation, workerCookie))
+      .status,
+    403,
+  );
+  assert.equal(
+    (
+      await call(
+        `staff/${removable.id}`,
+        "DELETE",
+        confirmation,
+        removableCookie,
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await call(`staff/${removable.id}`, "DELETE", {}, adminCookie)).status,
+    400,
+  );
+  assert.equal(
+    (await call(`staff/${admin.id}`, "DELETE", confirmation, adminCookie))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await call(`staff/${removable.id}`, "DELETE", confirmation, adminCookie))
+      .status,
+    200,
+  );
+  assert.equal(
+    (await call(`inventory?shop=${shopId}`, "GET", undefined, removableCookie))
+      .status,
+    401,
+  );
   assert.equal((await call(`statistics?shop=${shopId}`)).status, 401);
   assert.equal(
     (await call(`statistics?shop=${shopId}`, "GET", undefined, workerCookie))

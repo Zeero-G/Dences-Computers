@@ -767,7 +767,9 @@ test("employee accounts own payroll, IMEI-only phones and sale-selected warranti
   });
   assert.equal(sale.lines[0].warranty, "12 months manufacturer warranty");
   assert.equal(sale.paymentReference, "");
-  assert.ok(sale.termsSnapshot.includes("consumer rights"));
+  assert.ok(
+    sale.termsSnapshot.includes("No refund and/or exchange is allowed."),
+  );
   const accessory = await saveProduct(owner, productData(`Cash-${suffix}`));
   await receive(accessory.id, 3);
   await assert.rejects(
@@ -1028,7 +1030,7 @@ test("device costs, grades and dates survive sale with customer and staff snapsh
   );
   assert.equal((await label(admin, lot.units[1].barcode)).condition, "AB");
   const sticker = await label(admin, lot.units[1].barcode);
-  assert.equal(sticker.color, "Blue");
+  assert.equal(sticker.color, "BLUE");
   assert.equal(sticker.storage, "256 GB");
   assert.equal(lot.units[0].color, "Red");
   assert.equal(lot.units[0].storage, "128 GB");

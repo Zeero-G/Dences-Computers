@@ -230,8 +230,29 @@ This file remains the canonical shared design reference. Implemented components,
 
 The staff surface uses General Sans, white/neutral panels, compact monochrome actions, a desktop sidebar and an overflow navigation row on phones. Billing prioritizes a scanner/search workspace beside an editable bill; narrow widths stack them. Tables scroll within their own container. Managers have inline product/receiving forms, team, settings and financial sections. Workers receive selling-price operations; cost/finance controls are absent and server-enforced. Green marks successful/paid states, warm amber low stock, and red errors; text labels accompany all states.
 
-Bill documents use clean white paper, actual logo and snapshotted shop data, paid/unpaid text, identifiers/warranties and signature lines. Roll stickers use 40 × 46 mm pages with one QR label per page, a 3 mm content inset, bold text and the original side-by-side details/QR layout. Print-ready PDFs use vector text and QR modules; physical printer/scanner validation remains necessary. Printing hides controls. The initial admin sign-in and inventory screens were inspected in-browser; automated viewport resize capture was unavailable.
+Bill documents use clean white paper, actual logo and snapshotted shop data, paid/unpaid text, identifiers/warranties and signature lines. Roll stickers use 40 × 45 mm pages with one QR label per page, the owner-supplied template spacing, bold text and the side-by-side details/QR layout. Print-ready PDFs use vector text and QR modules; physical printer/scanner validation remains necessary. Printing hides controls. The initial admin sign-in and inventory screens were inspected in-browser; automated viewport resize capture was unavailable.
 
 ### Accessory stock and compact stickers
 
-Inventory retains the existing staff editor and tables. Quick accessory entry groups names from the owner's sheet with editable cost, selling price, warranty and quantity; table overflow stays inside its container on mobile. Accessory group is optional when creating products. Sticker controls provide category/group, printed status and copies. Accessory labels use 30 × 20 mm pages with only the item name and vector QR; phone/laptop stickers retain the existing 40 × 46 mm layout. Print confirmation is explicit and separate from export.
+Inventory retains the existing staff editor and tables. Quick accessory entry groups names from the owner's sheet with editable cost, selling price, warranty and quantity; table overflow stays inside its container on mobile. Accessory group is optional when creating products. Sticker controls provide category/group, printed status and copies. Accessory labels use 30 × 20 mm pages with the item name, vector QR and SYS number; phone/laptop stickers retain the existing 40 × 45 mm layout. Print confirmation is explicit and separate from export.
+
+### Owner-supplied phone label revision
+
+The owner's `I PHONE DETAILS TEMPLATE.docx` now controls non-accessory stickers:
+2268 × 2551 twips (approximately 40 × 45 mm), Calibri Bold, 7 pt brand/model/IMEIs
+and 6 pt detail rows. Keep its paragraph spacing, left detail alignment and centered
+model title. Detail labels are STORAGE, CON, COLOUR, BATTRY and SYS; SYS shows
+the same inventory identifier encoded in the single QR. COLOUR prints only the
+uppercase first word (Natural Titanium becomes NATURAL), retaining the full saved
+inventory colour. CON shows only the saved
+AA, A, AB or B grade; an unrecorded grade is a dash, never New or Used. The QR sits slightly higher
+on the right, with IMEI 2 below IMEI 1 when present. Word, PDF and browser previews
+share this direction. Long PDF values fit within their physical text area. Calibri
+is embedded for the PDF/browser label; the rest of the app keeps General Sans.
+Inventory cost and selling-price entry displays thousands separators while retaining
+exact integer minor-unit submission and two-decimal validation.
+
+Password fields use a keyboard-accessible eye toggle beside the input, with explicit
+labels and masked defaults. Billing/correction quantities allow empty drafts and
+validate integer bounds before saving. The Team delete control is visible only to
+admins for other accounts, and asks for confirmation while preserving business history.

@@ -200,6 +200,7 @@ model SaleLine {
   unitPrice Int
   catalogPrice Int
   warranty String
+  batteryWarranty String @default("")
   condition String
   unitIds Json @default("[]")
   identifiers Json @default("[]")

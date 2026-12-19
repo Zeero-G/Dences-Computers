@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { asMinor, cash, staffApi, type Item } from "@/lib/staff-api";
 import { operationId } from "@/lib/operation-id";
 import type { Bill } from "./bill-document";
+import { QuantityInput } from "./quantity-input";
+import { MoneyInput } from "./money-input";
 type EditLine = {
   originalId?: string;
   barcode: string;
@@ -10,6 +12,8 @@ type EditLine = {
   quantity: number;
   price: string;
   warranty: string;
+  batteryWarranty: string;
+  phone: boolean;
   serialized: boolean;
   identifiers: string;
 };
@@ -30,6 +34,9 @@ export function BillEditor({
       quantity: line.quantity,
       price: (line.unitPrice / 100).toFixed(2),
       warranty: line.warranty,
+      batteryWarranty: line.batteryWarranty ?? "",
+      phone:
+        !!line.batteryWarranty || line.identifiers.some((unit) => !!unit.imei),
       serialized: line.identifiers.length > 0,
       identifiers: line.identifiers
         .map((u) => u.imei || u.serial)
@@ -99,6 +106,7 @@ export function BillEditor({
                 .join(" ")
                 .toLowerCase(),
               serialized: true,
+              phone: product.category === "Phones",
             }))
         : [
             {
@@ -122,6 +130,7 @@ export function BillEditor({
                 .join(" ")
                 .toLowerCase(),
               serialized: false,
+              phone: product.category === "Phones",
             },
           ],
     );
@@ -154,6 +163,8 @@ export function BillEditor({
           quantity: original?.quantity || 1,
           price: ((original?.unitPrice ?? item.price) / 100).toFixed(2),
           warranty: original?.warranty || "",
+          batteryWarranty: original?.batteryWarranty ?? "",
+          phone: item.phone,
           serialized: item.serialized,
           identifiers: item.identifiers,
         },
@@ -190,6 +201,7 @@ export function BillEditor({
           quantity: line.quantity,
           unitPrice: asMinor(line.price),
           warranty: line.warranty,
+          batteryWarranty: line.batteryWarranty,
         })),
       };
       const signature = JSON.stringify(payload);
@@ -277,8 +289,7 @@ export function BillEditor({
             </div>
             <label className="staff-field">
               <span>Qty *</span>
-              <input
-                type="number"
+              <QuantityInput
                 min={1}
                 max={
                   line.serialized
@@ -290,15 +301,12 @@ export function BillEditor({
                     : 1000
                 }
                 disabled={!canChangeItems}
-                step={1}
                 value={line.quantity}
                 required
-                onChange={(e) =>
+                onValueChange={(value) =>
                   setLines((rows) =>
                     rows.map((row, i) =>
-                      i === index
-                        ? { ...row, quantity: Number(e.target.value) }
-                        : row,
+                      i === index ? { ...row, quantity: value } : row,
                     ),
                   )
                 }
@@ -306,16 +314,14 @@ export function BillEditor({
             </label>
             <label className="staff-field">
               <span>Unit price (LKR) *</span>
-              <input
-                type="number"
+              <MoneyInput
                 min={0}
-                step="0.01"
                 value={line.price}
                 required
-                onChange={(e) =>
+                onValueChange={(value) =>
                   setLines((rows) =>
                     rows.map((row, i) =>
-                      i === index ? { ...row, price: e.target.value } : row,
+                      i === index ? { ...row, price: value } : row,
                     ),
                   )
                 }
@@ -336,6 +342,27 @@ export function BillEditor({
                 }
               />
             </label>
+            {(line.phone ||
+              candidates.find((item) => item.barcode === line.barcode)
+                ?.phone) && (
+              <label className="staff-field">
+                <span>Battery warranty</span>
+                <input
+                  maxLength={500}
+                  value={line.batteryWarranty}
+                  placeholder="e.g. 3 months or No battery warranty"
+                  onChange={(e) =>
+                    setLines((rows) =>
+                      rows.map((row, i) =>
+                        i === index
+                          ? { ...row, batteryWarranty: e.target.value }
+                          : row,
+                      ),
+                    )
+                  }
+                />
+              </label>
+            )}
             <button
               type="button"
               className="staff-danger"

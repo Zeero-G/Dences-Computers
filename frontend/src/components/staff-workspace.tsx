@@ -7,6 +7,9 @@ import {
 import { FinanceCorrectionForm } from "./finance-correction-form";
 import { CorrectionDetails } from "./record-correction-details";
 import { QuickStock } from "./quick-stock";
+import { MoneyInput } from "./money-input";
+import { PasswordField } from "./password-field";
+import { QuantityInput } from "./quantity-input";
 import { ExchangePanel } from "./exchange-panel";
 import { StatisticsPanel } from "./statistics-panel";
 import { normalizeDeviceOs } from "../../../backend/src/lib/device-os";
@@ -15,6 +18,7 @@ import { matchesInventoryItem } from "@/lib/inventory-tree";
 import { PhonePresetPicker, PhoneColorField } from "./phone-preset-picker";
 import { operationId } from "@/lib/operation-id";
 import { scannedItem } from "@/lib/scanner";
+import { workspaceShopId } from "@/lib/workspace-shop";
 import {
   useEffect,
   useRef,
@@ -159,8 +163,7 @@ export function StaffWorkspace() {
   const [shops, setShops] = useState<Shop[]>([]);
   const router = useRouter();
   const params = useSearchParams();
-  const shopId =
-    shops.find((s) => s.id === params.get("shop"))?.id ?? shops[0]?.id ?? "";
+  const shopId = workspaceShopId(shops, user, params.get("shop"));
   const requestedTab = params.get("tab") ?? "Billing";
   const allowedTabs = [
     "Billing",
@@ -310,11 +313,34 @@ export function StaffWorkspace() {
     setProductSerialized((edit ?? variantSource)?.serialized ?? false);
   }, [edit, variantSource, productOpen]);
   const [receiveQuantity, setReceiveQuantity] = useState(1);
+  const [receiveQuantityInput, setReceiveQuantityInput] = useState("1");
   const [receivedLot, setReceivedLot] = useState<string | null>(null);
   const [receive, setReceive] = useState<Item | null>(null);
+  const [receiveOpenVersion, setReceiveOpenVersion] = useState(0);
+  const receiveForm = useRef<HTMLFormElement>(null);
+  const receiveHeading = useRef<HTMLHeadingElement>(null);
+  function openReceiveStock(item: Item) {
+    setReceive(item);
+    setProductOpen(false);
+    setReceiveOpenVersion((value) => value + 1);
+  }
   useEffect(() => {
     setReceiveQuantity(1);
+    setReceiveQuantityInput("1");
   }, [receive?.id]);
+  useEffect(() => {
+    if (!receive?.id) return;
+    const frame = requestAnimationFrame(() => {
+      receiveHeading.current?.focus({ preventScroll: true });
+      receiveForm.current?.scrollIntoView({
+        block: "start",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [receive?.id, receiveOpenVersion]);
   useEffect(() => {
     setReceivedLot(null);
   }, [shopId]);
@@ -328,6 +354,8 @@ export function StaffWorkspace() {
       batteryHealth: number | null;
       serialized: boolean;
       warranty: string;
+      batteryWarranty: string;
+      phone: boolean;
     }[]
   >([]);
   const [billPaid, setBillPaid] = useState(true);
@@ -436,7 +464,17 @@ export function StaffWorkspace() {
         throw new Error(
           "Could not sign in. Check your email/password, or ask the admin to enable your account.",
         );
-      setUser(await staffApi("session"));
+      const signedIn: StaffUser = await staffApi("session");
+      if (signedIn.role === "admin") {
+        const available: Shop[] = await staffApi("shops");
+        setShops(available);
+        if (workspaceShopId(available, signedIn, null) === "mobile") {
+          const next = new URLSearchParams(params.toString());
+          next.set("shop", "mobile");
+          router.replace(`/staff?${next}`, { scroll: false });
+        }
+      }
+      setUser(signedIn);
     }, "Signed in");
   }
   async function logout() {
@@ -514,6 +552,8 @@ export function StaffWorkspace() {
           catalogPrice: sellingPrice,
           batteryHealth: device?.batteryHealth ?? null,
           serialized: serialUnit,
+          phone: p.category === "Phones",
+          batteryWarranty: "",
           warranty:
             p.category === "Accessories"
               ? p.warranty || (shop?.accessoryWarranty ?? "")
@@ -644,6 +684,7 @@ export function StaffWorkspace() {
       setReceivedLot(receive.serialized ? received.id : null);
       setReceive(null);
       setReceiveQuantity(1);
+      setReceiveQuantityInput("1");
       stockOperation.current = { signature: "", id: "" };
     }, "Stock received and recorded in movement history.");
   }
@@ -667,6 +708,7 @@ export function StaffWorkspace() {
             quantity: l.quantity,
             unitPrice: l.price,
             warranty: l.warranty,
+            batteryWarranty: l.batteryWarranty,
           })),
         }),
       );
@@ -701,14 +743,13 @@ export function StaffWorkspace() {
           <Field label="Email">
             <input name="email" type="email" autoComplete="username" required />
           </Field>
-          <Field label="Password">
-            <input
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
-          </Field>
+          <PasswordField
+            label="Password"
+            name="password"
+
+            autoComplete="current-password"
+            required
+          />
           {error && (
             <p className="staff-error" role="alert">
               {error}
@@ -1000,44 +1041,35 @@ export function StaffWorkspace() {
                     )}
                     <div>
                       <Field label="Qty">
-                        <input
-                          type="number"
+                        <QuantityInput
                           min={1}
                           max={l.serialized ? 1 : 1000}
                           value={l.quantity}
                           required
-                          onChange={(e) =>
+                          onValueChange={(value) =>
                             setBasket((old) =>
                               old.map((x, i) =>
-                                i === index
-                                  ? { ...x, quantity: Number(e.target.value) }
-                                  : x,
+                                i === index ? { ...x, quantity: value } : x,
                               ),
                             )
                           }
                         />
                       </Field>
                       <Field label="Agreed unit price (LKR)">
-                        <input
-                          type="number"
+                        <MoneyInput
                           min="0"
-                          step="0.01"
-                          value={l.price / 100}
+                          defaultValue={l.price / 100}
                           required
-                          onChange={(e) =>
+                          onValueChange={(value) => {
+                            if (!/^\d{1,7}(\.\d{1,2})?$/.test(value)) return;
                             setBasket((old) =>
                               old.map((x, i) =>
                                 i === index
-                                  ? {
-                                      ...x,
-                                      price: Math.round(
-                                        Number(e.target.value) * 100,
-                                      ),
-                                    }
+                                  ? { ...x, price: asMinor(value) }
                                   : x,
                               ),
-                            )
-                          }
+                            );
+                          }}
                         />
                       </Field>
                       <Field label="Warranty agreed at sale *">
@@ -1058,6 +1090,24 @@ export function StaffWorkspace() {
                           }
                         />
                       </Field>
+                      {l.phone && (
+                        <Field label="Battery warranty">
+                          <input
+                            maxLength={500}
+                            value={l.batteryWarranty}
+                            placeholder="e.g. 3 months or No battery warranty"
+                            onChange={(e) =>
+                              setBasket((old) =>
+                                old.map((x, i) =>
+                                  i === index
+                                    ? { ...x, batteryWarranty: e.target.value }
+                                    : x,
+                                ),
+                              )
+                            }
+                          />
+                        </Field>
+                      )}
                       <button
                         type="button"
                         aria-label={`Remove ${l.name}`}
@@ -1528,12 +1578,20 @@ export function StaffWorkspace() {
             )}
             {canManage && receive && (
               <form
-                className="staff-editor"
+                className="staff-editor receive-stock-editor"
+                ref={receiveForm}
+                aria-labelledby="receive-stock-heading"
                 onSubmit={receiveStock}
                 key={receive.id}
               >
                 <div className="staff-editor-heading">
-                  <h2>Receive · {receive.name}</h2>
+                  <h2
+                    id="receive-stock-heading"
+                    ref={receiveHeading}
+                    tabIndex={-1}
+                  >
+                    Receive · {receive.name}
+                  </h2>
                   <button type="button" onClick={() => setReceive(null)}>
                     Close
                   </button>
@@ -1545,28 +1603,29 @@ export function StaffWorkspace() {
                       type="number"
                       min={1}
                       max={receive.serialized ? 500 : 10000}
-                      value={receiveQuantity}
-                      onChange={(e) =>
-                        setReceiveQuantity(
-                          Math.max(
-                            1,
-                            Math.min(
-                              receive.serialized ? 500 : 10000,
-                              Number(e.target.value) || 1,
-                            ),
-                          ),
+                      step={1}
+                      value={receiveQuantityInput}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (!/^\d*$/.test(value)) return;
+                        setReceiveQuantityInput(value);
+                        const quantity = Number(value);
+                        // Keep entered device details mounted while the quantity
+                        // is temporarily blank or invalid during editing.
+                        if (
+                          quantity >= 1 &&
+                          quantity <= (receive.serialized ? 500 : 10000)
                         )
-                      }
+                          setReceiveQuantity(quantity);
+                      }}
                       required
                     />
                   </Field>
                   {!receive.serialized && (
                     <Field label="Selling price per item (LKR) *">
-                      <input
+                      <MoneyInput
                         name="sellingPrice"
-                        type="number"
                         min="0.01"
-                        step="0.01"
                         required
                         defaultValue={
                           receive.sellingPrice > 0
@@ -1593,13 +1652,7 @@ export function StaffWorkspace() {
                   )}
                   {!receive.serialized && (
                     <Field label="Purchase cost per item (LKR) *">
-                      <input
-                        name="cost"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        required
-                      />
+                      <MoneyInput name="cost" min="0" required />
                     </Field>
                   )}
                 </div>
@@ -1813,8 +1866,7 @@ export function StaffWorkspace() {
                                 </button>
                                 <button
                                   onClick={() => {
-                                    setReceive(p);
-                                    setProductOpen(false);
+                                    openReceiveStock(p);
                                   }}
                                 >
                                   Receive
@@ -2023,8 +2075,7 @@ export function StaffWorkspace() {
                       <div className="staff-row-actions">
                         <button
                           onClick={() => {
-                            setReceive(p);
-                            setProductOpen(false);
+                            openReceiveStock(p);
                           }}
                         >
                           Receive stock
@@ -2525,6 +2576,7 @@ export function StaffWorkspace() {
                     <th>Role</th>
                     <th>Shop</th>
                     <th>Access</th>
+                    {user.role === "admin" && <th>Delete account</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -2557,6 +2609,32 @@ export function StaffWorkspace() {
                           "Active"
                         )}
                       </td>
+                      {user.role === "admin" && (
+                        <td>
+                          {p.id !== user.id && (
+                            <button
+                              type="button"
+                              className="staff-danger"
+                              disabled={busy}
+                              onClick={() => {
+                                if (
+                                  !window.confirm(
+                                    `Delete ${p.name}'s account? Their login and sessions will be permanently removed. Existing bills, salary records and audit history will remain.`,
+                                  )
+                                )
+                                  return;
+                                void act(async () => {
+                                  await staffApi(`staff/${p.id}`, "DELETE", {
+                                    confirmation: "DELETE ACCOUNT",
+                                  });
+                                }, "Account deleted; business history retained");
+                              }}
+                            >
+                              Delete account
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -2593,16 +2671,15 @@ export function StaffWorkspace() {
                     autoComplete="off"
                   />
                 </Field>
-                <Field label="Initial password (at least 12 characters)">
-                  <input
-                    name="password"
-                    type="password"
-                    required
-                    minLength={12}
-                    maxLength={128}
-                    autoComplete="new-password"
-                  />
-                </Field>
+                <PasswordField
+                  label="Initial password (at least 12 characters)"
+                  name="password"
+
+                  required
+                  minLength={12}
+                  maxLength={128}
+                  autoComplete="new-password"
+                />
                 <Field label="Role">
                   <select name="role">
                     <option value="worker">Employee</option>
@@ -2744,34 +2821,31 @@ export function StaffWorkspace() {
             }}
           >
             <h2>Change your password</h2>
-            <Field label="Current password">
-              <input
-                name="currentPassword"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-            </Field>
-            <Field label="New password (at least 12 characters)">
-              <input
-                name="newPassword"
-                type="password"
-                autoComplete="new-password"
-                minLength={12}
-                maxLength={128}
-                required
-              />
-            </Field>
-            <Field label="Confirm new password">
-              <input
-                name="confirm"
-                type="password"
-                autoComplete="new-password"
-                minLength={12}
-                maxLength={128}
-                required
-              />
-            </Field>
+            <PasswordField
+              label="Current password"
+              name="currentPassword"
+
+              autoComplete="current-password"
+              required
+            />
+            <PasswordField
+              label="New password (at least 12 characters)"
+              name="newPassword"
+
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={128}
+              required
+            />
+            <PasswordField
+              label="Confirm new password"
+              name="confirm"
+
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={128}
+              required
+            />
             <button className="button primary" disabled={busy}>
               Change password
             </button>

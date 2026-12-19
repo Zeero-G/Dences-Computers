@@ -39,7 +39,7 @@ export const deviceDetailsInput = z.object({
   color: text(100).optional(),
   storage: text(100).optional(),
   importCountry: text(100).default(""),
-  grade: z.enum(["", "A", "AB", "B"]).default(""),
+  grade: z.enum(["", "AA", "A", "AB", "B"]).default(""),
   sellingPrice: minor.positive().optional(),
   osVersion: text(50).default(""),
   batteryHealth: z.number().int().min(0).max(100).nullable().default(null),
@@ -82,7 +82,7 @@ export const exchangeInput = z.object({
   value: minor.positive(),
   color: text(100).min(1),
   storage: text(100).min(1),
-  grade: z.enum(["A", "AB", "B"]),
+  grade: z.enum(["AA", "A", "AB", "B"]),
   osVersion: text(50).default(""),
   batteryHealth: z.number().int().min(0).max(100).nullable().default(null),
   importCountry: text(100).default(""),
@@ -109,6 +109,7 @@ export const saleInput = z.object({
         quantity: z.number().int().min(1).max(1000),
         unitPrice: minor.optional(),
         warranty: text(500).min(1),
+        batteryWarranty: text(500).default(""),
       }),
     )
     .min(1)
@@ -205,6 +206,7 @@ export const billCorrectionInput = saleInput
           quantity: z.number().int().min(1).max(1000),
           unitPrice: minor,
           warranty: text(500).min(1),
+          batteryWarranty: text(500).optional(),
         }),
       )
       .min(1)

@@ -4,6 +4,7 @@ import { asMinor } from "@/lib/staff-api";
 import { PhoneColorField } from "./phone-preset-picker";
 import { commonPhoneStorages } from "@/lib/phone-presets";
 import type { Item } from "@/lib/staff-api";
+import { MoneyInput } from "./money-input";
 export function DeviceFields({
   prefix,
   unit,
@@ -27,13 +28,7 @@ export function DeviceFields({
       {receiving && (
         <label className="staff-field">
           <span>Purchase cost (LKR) *</span>
-          <input
-            name={`${prefix}unitCost`}
-            type="number"
-            min="0"
-            step="0.01"
-            required
-          />
+          <MoneyInput name={`${prefix}unitCost`} min="0" required />
         </label>
       )}
       <PhoneColorField
@@ -70,6 +65,7 @@ export function DeviceFields({
           defaultValue={unit?.grade ?? ""}
         >
           <option value="">Not recorded</option>
+          <option>AA</option>
           <option>A</option>
           <option>AB</option>
           <option>B</option>
@@ -78,11 +74,9 @@ export function DeviceFields({
       {showSellingPrice && (
         <label className="staff-field">
           <span>Selling price (LKR) *</span>
-          <input
+          <MoneyInput
             name={`${prefix}sellingPrice`}
-            type="number"
             min="0.01"
-            step="0.01"
             required
             defaultValue={
               unit?.sellingPrice == null ? "" : unit.sellingPrice / 100
